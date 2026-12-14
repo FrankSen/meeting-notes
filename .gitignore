@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-electron/
+release/
+native-audio/target/
+native-audio/*.node
+resources/apple-speech/
+resources/macos-audio/
+.DS_Store
+*.log
+.env
+.env.*

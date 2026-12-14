@@ -1,0 +1,126 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:" />
+  <title>MeetingNotes Audio</title>
+</head>
+<body>
+<script>
+'use strict';
+const bridge = window.meetingCapture;
+const sessions = new Map();
+
+const WORKLET_SRC = `
+class Pcm16kProcessor extends AudioWorkletProcessor {
+  constructor() { super(); this.block = new Int16Array(1600); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (ch) {
+      for (let i = 0; i < ch.length; i++) {
+        const s = Math.max(-1, Math.min(1, ch[i]));
+        this.block[this.n++] = s < 0 ? s * 32768 : s * 32767;
+        if (this.n === this.block.length) {
+          this.port.postMessage(this.block.buffer, [this.block.buffer]);
+          this.block = new Int16Array(1600);
+          this.n = 0;
+        }
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('mn-pcm-16k', Pcm16kProcessor);
+`;
+const workletUrl = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+
+function errText(e) {
+  return (e && (e.name ? `${e.name}: ${e.message}` : e.message)) || String(e);
+}
+
+async function listDevices(reqId) {
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    const inputs = all
+      .filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications')
+      .map((d, i) => ({ id: d.deviceId, name: d.label || `Microphone ${i + 1}` }));
+    const outputs = all
+      .filter((d) => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications')
+      .map((d, i) => ({ id: d.deviceId, name: d.label || `Speaker ${i + 1}` }));
+    bridge.emit({ type: 'devices', id: reqId, inputs, outputs });
+  } catch (e) {
+    bridge.emit({ type: 'devices', id: reqId, inputs: [], outputs: [], error: errText(e) });
+  }
+}
+
+async function getMicStream(deviceId) {
+  const base = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
+  if (deviceId) {
+    return navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: deviceId } } });
+  }
+  return navigator.mediaDevices.getUserMedia({ audio: base });
+}
+
+async function getSystemStream() {
+  const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+  for (const v of stream.getVideoTracks()) { v.stop(); stream.removeTrack(v); }
+  const audio = stream.getAudioTracks()[0];
+  if (!audio) throw new Error('未获取到系统音频轨，请检查 Windows 音频输出设备。');
+  if (audio.readyState === 'ended') throw new Error('系统音频流启动后立即结束。');
+  return stream;
+}
+
+async function startCapture({ id, kind, deviceId }) {
+  let stream = null;
+  let context = null;
+  try {
+    stream = kind === 'system' ? await getSystemStream() : await getMicStream(deviceId);
+    const track = stream.getAudioTracks()[0];
+    context = new AudioContext({ sampleRate: 16000, latencyHint: 'playback' });
+    await context.audioWorklet.addModule(workletUrl);
+    if (context.state !== 'running') await context.resume();
+    const source = context.createMediaStreamSource(stream);
+    const node = new AudioWorkletNode(context, 'mn-pcm-16k', {
+      channelCount: 1,
+      channelCountMode: 'explicit',
+      channelInterpretation: 'speakers',
+    });
+    const mute = context.createGain();
+    mute.gain.value = 0;
+    source.connect(node).connect(mute).connect(context.destination);
+    node.port.onmessage = (m) => {
+      if (sessions.has(id)) bridge.emit({ type: 'data', id, pcm: m.data });
+    };
+    track.addEventListener('ended', () => {
+      if (sessions.has(id)) {
+        stopCapture({ id });
+        bridge.emit({ type: 'ended', id });
+      }
+    });
+    sessions.set(id, { stream, context });
+    bridge.emit({ type: 'started', id, label: track.label || '' });
+  } catch (e) {
+    try { stream && stream.getTracks().forEach((t) => t.stop()); } catch {}
+    try { context && context.close(); } catch {}
+    bridge.emit({ type: 'error', id, message: errText(e) });
+  }
+}
+
+function stopCapture({ id }) {
+  const s = sessions.get(id);
+  if (!s) return;
+  sessions.delete(id);
+  try { s.stream.getTracks().forEach((t) => t.stop()); } catch {}
+  try { s.context.close(); } catch {}
+}
+
+bridge.onCommand((cmd) => {
+  if (!cmd || typeof cmd !== 'object') return;
+  if (cmd.type === 'start') void startCapture(cmd);
+  else if (cmd.type === 'stop') stopCapture(cmd);
+  else if (cmd.type === 'list-devices') void listDevices(cmd.id);
+});
+bridge.emit({ type: 'ready' });
+</script>
+</body>
+</html>

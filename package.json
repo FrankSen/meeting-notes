@@ -1,0 +1,130 @@
+{
+  "name": "meeting-notes",
+  "version": "1.0.0",
+  "description": "Local-first, zero-telemetry desktop app for dual-channel meeting transcription and structured meeting summarization.",
+  "main": "dist-electron/main.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "clean": "rm -rf dist dist-electron",
+    "dev:vite": "vite --host 127.0.0.1 --port 5188 --strictPort",
+    "build:renderer": "vite build",
+    "build:electron": "node scripts/build-electron.mjs",
+    "build:macos-audio": "node scripts/build-macos-audio.mjs",
+    "build:apple-speech": "node scripts/build-apple-speech.mjs",
+    "build": "npm run build:renderer && npm run build:electron",
+    "build:all": "npm run build:macos-audio && npm run build:apple-speech && npm run build",
+    "rebuild:sqlite": "npx @electron/rebuild -f -w better-sqlite3",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p electron/tsconfig.json --noEmit",
+    "dev": "concurrently --kill-others --kill-signal SIGKILL \"npm run dev:vite\" \"wait-on http://127.0.0.1:5188 && npm run build:electron && NODE_ENV=development electron .\"",
+    "start": "npm run build && electron .",
+    "test:summary": "node --test tests/summary-pipeline.test.mjs",
+    "test:native": "node tests/native-audio-smoke.mjs",
+    "audit:privacy": "node scripts/audit-privacy.mjs",
+    "package": "npm run build:all && node scripts/package-mac.mjs",
+    "package:win": "npm run build && node scripts/package-win.mjs"
+  },
+  "build": {
+    "appId": "com.local.meetingnotes",
+    "productName": "MeetingNotes",
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "afterPack": "./scripts/after-pack.cjs",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist",
+      "dist-electron",
+      "package.json",
+      "node_modules",
+      "!**/*.map",
+      "!**/node_modules/electron/**"
+    ],
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/apple-speech",
+        "to": "apple-speech"
+      },
+      {
+        "from": "resources/macos-audio",
+        "to": "macos-audio"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "hardenedRuntime": false,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64"]
+        }
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "MeetingNotes needs microphone access to transcribe your voice during meetings.",
+        "NSAudioCaptureUsageDescription": "MeetingNotes needs system audio access to transcribe remote meeting participants.",
+        "NSScreenCaptureUsageDescription": "MeetingNotes needs Screen & System Audio Recording permission on macOS to capture system audio.",
+        "NSSpeechRecognitionUsageDescription": "MeetingNotes uses Apple Speech to transcribe meeting audio locally on your device."
+      }
+    },
+    "dmg": {
+      "title": "MeetingNotes"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "${productName}-${version}-win-${arch}.${ext}",
+      "executableName": "MeetingNotes"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "${productName}-Setup-${version}-win-${arch}.${ext}"
+    }
+  },
+  "dependencies": {
+    "form-data": "^4.0.6",
+    "uuid": "^11.0.3",
+    "ws": "^8.21.3"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.0",
+    "@napi-rs/cli": "^3.5.1",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^24.19.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^5.2.0",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.2.4",
+    "electron": "^43.7.7",
+    "electron-builder": "^26.17.0",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^0.460.0",
+    "postcss": "^8.5.28",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "tailwindcss": "^3.4.15",
+    "typescript": "^5.6.3",
+    "vite": "^7.3.6",
+    "wait-on": "^8.0.1"
+  }
+}
