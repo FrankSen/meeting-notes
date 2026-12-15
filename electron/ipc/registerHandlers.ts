@@ -196,6 +196,9 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('theme:system', () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light'));
   ipcMain.handle('shortcuts:status', () => winCtrl.getShortcutStatus());
+  ipcMain.handle('shortcuts:set-capture-mode', (_e, active: boolean) => {
+    winCtrl.setShortcutCaptureMode(!!active);
+  });
 
   ipcMain.handle('app:info', () => ({
     version: app.getVersion(),

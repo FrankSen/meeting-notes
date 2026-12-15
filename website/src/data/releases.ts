@@ -26,66 +26,50 @@ export interface ReleaseInfo {
 }
 
 export const FALLBACK_RELEASE: ReleaseInfo = {
-  tag: 'v1.1.0',
+  tag: 'v1.1.1',
   publishedAt: '2026-12-15',
-  releaseUrl: `${GITHUB_RELEASES_URL}/tag/v1.1.0`,
+  releaseUrl: `${GITHUB_RELEASES_URL}/tag/v1.1.1`,
   macArm64: {
-    name: 'MeetingNotes-1.1.0-arm64.dmg',
-    url: `${GITHUB_RELEASES_URL}/download/v1.1.0/MeetingNotes-1.1.0-arm64.dmg`,
-    sizeBytes: 136365716,
+    name: 'MeetingNotes-1.1.1-arm64.dmg',
+    url: `${GITHUB_RELEASES_URL}/download/v1.1.1/MeetingNotes-1.1.1-arm64.dmg`,
+    sizeBytes: 136218213,
   },
   winInstaller: {
-    name: 'MeetingNotes-Setup-1.1.0-win-x64.exe',
-    url: `${GITHUB_RELEASES_URL}/download/v1.1.0/MeetingNotes-Setup-1.1.0-win-x64.exe`,
-    sizeBytes: 113474758,
+    name: 'MeetingNotes-Setup-1.1.1-win-x64.exe',
+    url: `${GITHUB_RELEASES_URL}/download/v1.1.1/MeetingNotes-Setup-1.1.1-win-x64.exe`,
+    sizeBytes: 113808017,
   },
   winPortable: {
-    name: 'MeetingNotes-1.1.0-win-x64.zip',
-    url: `${GITHUB_RELEASES_URL}/download/v1.1.0/MeetingNotes-1.1.0-win-x64.zip`,
-    sizeBytes: 146885164,
+    name: 'MeetingNotes-1.1.1-win-x64.zip',
+    url: `${GITHUB_RELEASES_URL}/download/v1.1.1/MeetingNotes-1.1.1-win-x64.zip`,
+    sizeBytes: 146998689,
   },
   highlightsEn: [
     {
-      title: 'Refined Lavender UI, Light/Dark Themes & Bilingual Interface',
-      detail: 'Default light Lavender palette with Light / Dark / System switching and instant English & Simplified Chinese UI toggle.',
+      title: 'Reliable Custom Global Shortcut Capture (macOS & Windows)',
+      detail: 'Captures physical key codes via main-process input interception while temporarily pausing active shortcuts, fixing Option/Alt+Space non-breaking space (\\u00A0), IME, and Control vs Command key issues.',
     },
     {
-      title: 'Unified 6-Tab Settings & Live Diagnostics',
-      detail: 'General, AI Providers, Audio, Overlay, Keybinds, and About — featuring a live microphone meter and real STT/LLM connection tests.',
+      title: 'New Default Start / Stop Recording Shortcut: Alt + Space',
+      detail: 'Updated the default recording toggle shortcut to Option + Space (macOS) / Alt + Space (Windows), with live modifier preview, conflict detection, and one-click clear/reset in Settings → Keybinds.',
     },
     {
-      title: 'Floating Overlay Pill, Live Notes & Instant Hide',
-      detail: 'Draggable glass pill with expandable live dual-channel transcript, timestamped quick-note input, global Hide shortcut, and system tray.',
-    },
-    {
-      title: 'Custom / FunASR (HTTP) & Transparent STT Request URLs',
-      detail: 'Displays effective request URLs for every STT provider with custom URL overrides and dedicated OpenAI-compatible FunASR (/v1/audio/transcriptions) support.',
-    },
-    {
-      title: '27 Localized Chinese Meeting Templates & Official Website',
-      detail: 'Full Chinese meeting templates and structured V3 summary output, plus an official download & configuration docs website.',
+      title: 'Floating Overlay Shortcut Display & Automated Unit Tests',
+      detail: 'Unified shortcut formatting across Settings and the floating overlay footer, backed by automated shortcut parsing and legacy-config self-healing tests.',
     },
   ],
   highlightsZh: [
     {
-      title: '全新 Lavender 视觉风格、浅/深色外观与中英双语界面',
-      detail: '默认浅色薰衣草主题，支持浅色 / 深色 / 跟随系统切换与简体中文 / English 实时切换。',
+      title: '修复全局快捷键自定义录制（macOS & Windows 全兼容）',
+      detail: '改用主进程物理键码（code）捕获并自动暂停已有全局热键，彻底修复 Option/Alt + 空格产生非 ASCII 字符、中文输入法干扰及 Control / Command 混淆问题。',
     },
     {
-      title: '6 栏统一设置结构与实时连通性检测',
-      detail: '通用、AI 提供商、音频与语音、悬浮窗、快捷键、关于，内置实时麦克风音量条与 STT / LLM 真实连接测试。',
+      title: '默认开始/停止录音快捷键更新为 Alt + 空格',
+      detail: '录音启停默认快捷键调整为 ⌥ + Space（macOS）/ Alt + Space（Windows），并新增修饰键实时预览、冲突提示与单条清除功能。',
     },
     {
-      title: '悬浮胶囊、实时字幕/批注输入与一键隐藏',
-      detail: '顶部可拖拽毛玻璃悬浮条，展开查看双路实时字幕并回车添加时间戳批注，支持全局快捷键一键隐藏与系统托盘常驻。',
-    },
-    {
-      title: '自定义 / FunASR (HTTP) 与透明请求地址展示',
-      detail: '展示每个语音引擎的实际请求地址并支持自定义覆盖，新增 OpenAI 兼容 FunASR（/v1/audio/transcriptions）独立接入。',
-    },
-    {
-      title: '27 套全中文会议模板与官方网站上线',
-      detail: '内置 27 套全中文结构化会议纪要模板，并同步上线支持自动平台检测下载与配置文档的官方网站。',
+      title: '悬浮窗快捷键展示同步与自动化单元测试',
+      detail: '统一设置页与悬浮窗底部快捷键格式化展示，并补充快捷键解析与旧配置自愈自动化测试。',
     },
   ],
 };

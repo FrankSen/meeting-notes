@@ -192,6 +192,12 @@ const ZH: Record<string, string> = {
   'keybinds.resetDefaults': '恢复默认快捷键',
   'keybinds.active': '已生效',
   'keybinds.conflict': '冲突/未注册',
+  'keybinds.unset': '未设置',
+  'keybinds.clear': '清除快捷键',
+  'keybinds.hint': '点击快捷键框后直接按下新组合键（支持 Ctrl / ⌘ / Shift / Alt + 空格或任意按键，以及 F1–F24），按 Esc 取消。',
+  'keybinds.invalid': '请搭配 Ctrl / ⌘ / Alt 等修饰键使用，或单独使用 F1–F24 功能键。',
+  'keybinds.duplicate': '该快捷键已被「{name}」占用，请更换其他组合键。',
+  'keybinds.registerFailed': '系统未能注册该快捷键，可能已被操作系统或其他应用占用。',
 
   // Settings - About
   'about.heading': '关于 MeetingNotes',
@@ -407,6 +413,12 @@ const EN: Record<string, string> = {
   'keybinds.resetDefaults': 'Reset Defaults',
   'keybinds.active': 'Active',
   'keybinds.conflict': 'Conflict',
+  'keybinds.unset': 'Not set',
+  'keybinds.clear': 'Clear shortcut',
+  'keybinds.hint': 'Click a shortcut button and press your new key combination (supports Ctrl / ⌘ / Shift / Alt + Space or any key, and F1–F24). Press Esc to cancel.',
+  'keybinds.invalid': 'Please combine with Ctrl / ⌘ / Alt, or use a function key (F1–F24).',
+  'keybinds.duplicate': 'This shortcut is already used by "{name}". Please choose another combination.',
+  'keybinds.registerFailed': 'Could not register this shortcut. It may be reserved by the OS or another app.',
 
   'about.heading': 'About MeetingNotes',
   'about.subtitle': 'Focused, private, local-first meeting transcription and structured notes.',

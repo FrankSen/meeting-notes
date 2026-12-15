@@ -17,6 +17,7 @@ import type { LiveInterim, RecordingState, TranscriptSegment } from '../types';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useI18n } from '../i18n';
 import { BrandIcon } from './BrandIcon';
+import { formatShortcutLabel } from '../utils/shortcuts';
 
 function formatClock(ms: number): string {
   const sec = Math.max(0, Math.floor(ms / 1000));
@@ -364,7 +365,7 @@ export const OverlayApp: React.FC = () => {
                   <Check className="w-3 h-3" /> {t('overlay.noteSavedToast')}
                 </span>
               ) : (
-                <span>{settings?.shortcuts.toggleOverlay.replace('CommandOrControl', window.meetingApi.platform === 'darwin' ? '⌘' : 'Ctrl')}</span>
+                <span>{formatShortcutLabel(settings?.shortcuts.toggleOverlay, window.meetingApi.platform === 'darwin')}</span>
               )}
             </div>
           </div>

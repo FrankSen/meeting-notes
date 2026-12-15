@@ -133,7 +133,7 @@ curl https://your-asr-host/v1/audio/transcriptions \
 | :--- | :---: | :---: |
 | 显示 / 隐藏悬浮窗 | <kbd>⌘</kbd> + <kbd>\</kbd> | <kbd>Ctrl</kbd> + <kbd>\</kbd> |
 | 展开 / 收起悬浮面板 | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>O</kbd> | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>O</kbd> |
-| 开始 / 停止会议录音 | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>R</kbd> | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> |
+| 开始 / 停止会议录音 | <kbd>⌥</kbd> + <kbd>Space</kbd> | <kbd>Alt</kbd> + <kbd>Space</kbd> |
 | 显示 / 隐藏主窗口 | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>M</kbd> | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd> |
 
 ---

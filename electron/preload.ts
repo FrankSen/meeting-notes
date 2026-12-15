@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('meetingApi', {
   getSystemTheme: () => ipcRenderer.invoke('theme:system'),
   onSystemThemeChanged: (cb: (theme: 'light' | 'dark') => void) => subscribe('theme:system-changed', cb),
   getShortcutStatus: () => ipcRenderer.invoke('shortcuts:status'),
+  setShortcutCaptureMode: (active: boolean) => ipcRenderer.invoke('shortcuts:set-capture-mode', active),
+  onShortcutCaptureEvent: (cb: (ev: any) => void) => subscribe('shortcuts:capture-event', cb),
 
   getAppInfo: () => ipcRenderer.invoke('app:info'),
   openDataDir: () => ipcRenderer.invoke('app:open-data-dir'),

@@ -1,6 +1,6 @@
 {
   "name": "meeting-notes",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Local-first, zero-telemetry desktop app for dual-channel meeting transcription and structured meeting summarization.",
   "main": "dist-electron/main.js",
   "engines": {
@@ -68,7 +68,9 @@
       "target": [
         {
           "target": "dmg",
-          "arch": ["arm64"]
+          "arch": [
+            "arm64"
+          ]
         }
       ],
       "artifactName": "${productName}-${version}-${arch}.${ext}",
@@ -88,11 +90,15 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "zip",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "artifactName": "${productName}-${version}-win-${arch}.${ext}",

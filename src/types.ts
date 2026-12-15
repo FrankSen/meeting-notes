@@ -125,6 +125,12 @@ export interface ShortcutStatus {
   toggleMainWindow: boolean;
 }
 
+export type ShortcutCaptureEvent =
+  | { type: 'captured'; accelerator: string }
+  | { type: 'modifiers'; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }
+  | { type: 'invalid' }
+  | { type: 'cancel' };
+
 export interface OverlayState {
   visible: boolean;
   expanded: boolean;
@@ -206,6 +212,8 @@ export interface MeetingApi {
   getSystemTheme(): Promise<'light' | 'dark'>;
   onSystemThemeChanged(cb: (theme: 'light' | 'dark') => void): () => void;
   getShortcutStatus(): Promise<ShortcutStatus>;
+  setShortcutCaptureMode(active: boolean): Promise<void>;
+  onShortcutCaptureEvent(cb: (ev: ShortcutCaptureEvent) => void): () => void;
 
   getAppInfo(): Promise<AppInfo>;
   openDataDir(): Promise<boolean>;
