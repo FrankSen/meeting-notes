@@ -1,9 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Mic,
   Settings,
   Search,
   Trash2,
+  Pencil,
+  Check,
+  X,
   FileUp,
   Sparkles,
   Clock,
@@ -47,11 +50,16 @@ export default function App() {
   const [audioLevels, setAudioLevels] = useState({ mic: 0, system: 0 });
   const [interims, setInterims] = useState<{ me?: LiveInterim; other?: LiveInterim }>({});
   const [summaryProgress, setSummaryProgress] = useState<SummaryProgress | null>(null);
-  const [generating, setGenerating] = useState(false);
-  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [generatingIds, setGeneratingIds] = useState<Record<string, boolean>>({});
+  const [summaryErrors, setSummaryErrors] = useState<Record<string, string>>({});
   const [startError, setStartError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+
+  // Inline title editing in left sidebar
+  const [editingMeetingId, setEditingMeetingId] = useState<string | null>(null);
+  const [editingTitleDraft, setEditingTitleDraft] = useState('');
+  const editInputRef = useRef<HTMLInputElement | null>(null);
 
   const formatDurationBadge = (ms: number): string => {
     const mins = Math.floor(ms / 60_000);
@@ -114,7 +122,50 @@ export default function App() {
       window.meetingApi.onRecordingInterim((ev) => {
         setInterims((prev) => ({ ...prev, [ev.speaker]: ev }));
       }),
-      window.meetingApi.onSummaryProgress((ev) => setSummaryProgress(ev)),
+      window.meetingApi.onSummaryProgress((ev) => {
+        setSummaryProgress(ev);
+        if (
+          ev.status === 'chunking' ||
+          ev.status === 'summarizing_chunks' ||
+          ev.status === 'reducing' ||
+          ev.status === 'validating'
+        ) {
+          setGeneratingIds((prev) => (prev[ev.meetingId] ? prev : { ...prev, [ev.meetingId]: true }));
+          setSummaryErrors((prev) => {
+            if (!prev[ev.meetingId]) return prev;
+            const next = { ...prev };
+            delete next[ev.meetingId];
+            return next;
+          });
+        } else if (ev.status === 'completed') {
+          setGeneratingIds((prev) => {
+            if (!prev[ev.meetingId]) return prev;
+            const next = { ...prev };
+            delete next[ev.meetingId];
+            return next;
+          });
+          setSummaryErrors((prev) => {
+            if (!prev[ev.meetingId]) return prev;
+            const next = { ...prev };
+            delete next[ev.meetingId];
+            return next;
+          });
+          void loadMeetings(searchQuery);
+          if (ev.meetingId === selectedId) {
+            void loadDetail(ev.meetingId);
+          }
+        } else if (ev.status === 'failed') {
+          setGeneratingIds((prev) => {
+            if (!prev[ev.meetingId]) return prev;
+            const next = { ...prev };
+            delete next[ev.meetingId];
+            return next;
+          });
+          if (ev.detail) {
+            setSummaryErrors((prev) => ({ ...prev, [ev.meetingId]: ev.detail }));
+          }
+        }
+      }),
       window.meetingApi.onMeetingsUpdated((updatedId) => {
         void loadMeetings(searchQuery);
         if (updatedId && updatedId === selectedId) {
@@ -126,10 +177,40 @@ export default function App() {
     return () => unsubs.forEach((u) => u());
   }, [loadMeetings, loadDetail, searchQuery, selectedId]);
 
+  useEffect(() => {
+    if (editingMeetingId && editInputRef.current) {
+      editInputRef.current.focus();
+      editInputRef.current.select();
+    }
+  }, [editingMeetingId]);
+
   const handleSelectMeeting = async (id: string) => {
     setSelectedId(id);
-    setSummaryError(null);
     await loadDetail(id);
+  };
+
+  const handleStartEditTitle = (m: MeetingListItem, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setEditingMeetingId(m.id);
+    setEditingTitleDraft(m.title);
+  };
+
+  const handleCancelEditTitle = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setEditingMeetingId(null);
+    setEditingTitleDraft('');
+  };
+
+  const handleCommitEditTitle = async (meetingId: string, originalTitle: string) => {
+    const trimmed = editingTitleDraft.trim();
+    setEditingMeetingId(null);
+    setEditingTitleDraft('');
+    if (!trimmed || trimmed === originalTitle) return;
+    const updated = await window.meetingApi.updateMeeting(meetingId, { title: trimmed });
+    if (updated) {
+      setMeetings((prev) => prev.map((item) => (item.id === meetingId ? { ...item, title: updated.title } : item)));
+      setDetail((prev) => (prev && prev.meeting.id === meetingId ? { ...prev, meeting: updated } : prev));
+    }
   };
 
   const handleStartRecording = async () => {
@@ -178,21 +259,32 @@ export default function App() {
 
   const handleGenerateSummary = async (templateId: string) => {
     if (!detail) return;
-    setGenerating(true);
-    setSummaryError(null);
+    const targetId = detail.meeting.id;
+    setGeneratingIds((prev) => ({ ...prev, [targetId]: true }));
+    setSummaryErrors((prev) => {
+      if (!prev[targetId]) return prev;
+      const next = { ...prev };
+      delete next[targetId];
+      return next;
+    });
     try {
       const res = await window.meetingApi.generateSummary({
-        meetingId: detail.meeting.id,
+        meetingId: targetId,
         templateId,
       });
       if (!res.ok) {
-        setSummaryError(res.error || 'Summary failed');
+        setSummaryErrors((prev) => ({ ...prev, [targetId]: res.error || 'Summary failed' }));
       } else {
-        await loadDetail(detail.meeting.id);
+        await loadDetail(targetId);
         await loadMeetings(searchQuery);
       }
     } finally {
-      setGenerating(false);
+      setGeneratingIds((prev) => {
+        if (!prev[targetId]) return prev;
+        const next = { ...prev };
+        delete next[targetId];
+        return next;
+      });
     }
   };
 
@@ -253,29 +345,100 @@ export default function App() {
               meetings.map((m) => {
                 const active = m.id === selectedId;
                 const isRec = recordingState.status !== 'idle' && recordingState.meetingId === m.id;
+                const isSummarizing = Boolean(generatingIds[m.id]);
+                const isEditing = editingMeetingId === m.id;
                 return (
                   <div
                     key={m.id}
-                    onClick={() => void handleSelectMeeting(m.id)}
+                    onClick={() => {
+                      if (!isEditing) void handleSelectMeeting(m.id);
+                    }}
                     className={`group px-3 py-2.5 rounded-xl cursor-pointer transition-all border ${
                       active
                         ? 'bg-[var(--bg-item-active)] border-[var(--accent-border)] text-[var(--text-primary)]'
                         : 'border-transparent hover:bg-[var(--bg-row-hover)] text-[var(--text-primary)]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {isRec && <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shrink-0" />}
-                        <span className="text-[12.5px] font-medium truncate">{m.title}</span>
-                      </div>
-                      {!isRec && (
-                        <button
-                          onClick={(e) => void handleDeleteMeeting(m.id, e)}
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-rose-500/10 text-[var(--text-tertiary)] hover:text-rose-500 transition-all"
-                          title={t('sidebar.deleteMeeting')}
+                    <div className="flex items-center justify-between gap-1.5">
+                      {isEditing ? (
+                        <div
+                          className="flex items-center gap-1 flex-1 min-w-0"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+                          <input
+                            ref={editInputRef}
+                            type="text"
+                            value={editingTitleDraft}
+                            onChange={(e) => setEditingTitleDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.nativeEvent.isComposing) return;
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleCommitEditTitle(m.id, m.title);
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                handleCancelEditTitle();
+                              }
+                            }}
+                            onBlur={() => void handleCommitEditTitle(m.id, m.title)}
+                            placeholder={t('sidebar.titlePlaceholder')}
+                            className="flex-1 min-w-0 px-2 py-0.5 rounded-lg bg-[var(--bg-card)] border border-[var(--accent-primary)] text-[12.5px] font-medium text-[var(--text-primary)] focus:outline-none select-text"
+                          />
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleCommitEditTitle(m.id, m.title);
+                            }}
+                            className="p-1 rounded-lg hover:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 transition-colors"
+                            title={t('sidebar.saveTitle')}
+                          >
+                            <Check className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={(e) => handleCancelEditTitle(e)}
+                            className="p-1 rounded-lg hover:bg-[var(--bg-row-hover)] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] transition-colors"
+                            title={t('sidebar.cancelEdit')}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                            {isRec && <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse shrink-0" />}
+                            <span
+                              onDoubleClick={(e) => handleStartEditTitle(m, e)}
+                              className="text-[12.5px] font-medium truncate"
+                              title={m.title}
+                            >
+                              {m.title}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => handleStartEditTitle(m, e)}
+                              className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-[var(--accent-soft)] text-[var(--text-tertiary)] hover:text-[var(--accent-primary)] transition-all"
+                              title={t('sidebar.editTitle')}
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                            {!isRec && (
+                              <button
+                                type="button"
+                                onClick={(e) => void handleDeleteMeeting(m.id, e)}
+                                className="opacity-0 group-hover:opacity-100 p-1 rounded-lg hover:bg-rose-500/10 text-[var(--text-tertiary)] hover:text-rose-500 transition-all"
+                                title={t('sidebar.deleteMeeting')}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </>
                       )}
                     </div>
                     <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
@@ -286,11 +449,15 @@ export default function App() {
                       <span>
                         {m.segmentCount} {t('sidebar.segmentsCount')}
                       </span>
-                      {m.hasSummary && (
+                      {isSummarizing ? (
+                        <span className="text-[var(--accent-primary)] flex items-center gap-0.5 font-medium animate-pulse">
+                          · <Sparkles className="w-2.5 h-2.5" /> {t('sidebar.summarizing')}
+                        </span>
+                      ) : m.hasSummary ? (
                         <span className="text-[var(--accent-primary)] flex items-center gap-0.5 font-medium">
                           · <Sparkles className="w-2.5 h-2.5" /> {t('sidebar.summarized')}
                         </span>
-                      )}
+                      ) : null}
                     </div>
                     {m.previewText && (
                       <p className="mt-1 text-[11px] text-[var(--text-tertiary)] line-clamp-1">{m.previewText}</p>
@@ -330,8 +497,8 @@ export default function App() {
               onStop={() => void handleStopRecording()}
               onUpdateMeeting={handleUpdateMeeting}
               onGenerateSummary={handleGenerateSummary}
-              generating={generating}
-              summaryError={summaryError}
+              generating={Boolean(generatingIds[detail.meeting.id])}
+              summaryError={summaryErrors[detail.meeting.id] ?? null}
             />
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">

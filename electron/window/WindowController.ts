@@ -10,6 +10,7 @@ import {
 } from 'electron';
 import path from 'node:path';
 import { RecordingSessionManager } from '../audio/RecordingSessionManager';
+import { MeetingSummaryService } from '../meeting/MeetingSummaryService';
 import { SettingsStore, type AppSettings } from '../security/SettingsStore';
 import { inputToAccelerator, isModifierKey } from '../../src/utils/shortcuts';
 
@@ -607,11 +608,14 @@ export class WindowController {
     const cur = recorder.getState();
     try {
       if (cur.status === 'idle') {
-        await recorder.start();
-        this.broadcast('meetings:updated', null);
+        const started = await recorder.start();
+        this.broadcast('meetings:updated', started.id);
       } else {
-        await recorder.stop();
-        this.broadcast('meetings:updated', null);
+        const finished = await recorder.stop();
+        this.broadcast('meetings:updated', finished?.id ?? null);
+        if (finished?.id) {
+          MeetingSummaryService.getInstance().triggerAutoSummary(finished.id);
+        }
       }
     } catch (err) {
       console.warn('[WindowController] Toggle recording failed:', (err as Error)?.message);

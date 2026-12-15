@@ -1,5 +1,7 @@
 import { CredentialsStore } from '../security/CredentialsStore';
 import { SettingsStore, type AppSettings, type LlmProviderType } from '../security/SettingsStore';
+import { extractOpenAICompatContent, wrapFetchError } from './responseUtils';
+export { extractOpenAICompatContent } from './responseUtils';
 
 export interface SummaryLLM {
   hasAnyConfiguredProvider?(): boolean;
@@ -160,20 +162,25 @@ export class LLMClient implements SummaryLLM {
   ): Promise<string> {
     const root = (settings.ollamaBaseUrl || 'http://127.0.0.1:11434').replace(/\/+$/, '');
     const model = settings.ollamaModel || 'qwen2.5:7b';
-    const res = await fetch(`${root}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        stream: false,
-        options: { temperature: 0.2 },
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userContent },
-        ],
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${root}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          stream: false,
+          options: { temperature: 0.2 },
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userContent },
+          ],
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err) {
+      throw wrapFetchError(err, timeoutMs);
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => '');
       throw new Error(`Ollama 请求失败 (HTTP ${res.status}): ${text.slice(0, 200)}`);
@@ -195,25 +202,52 @@ export class LLMClient implements SummaryLLM {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
-    const res = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
+    const send = async (includeTemperature: boolean): Promise<string> => {
+      const payload: Record<string, unknown> = {
         model,
-        temperature: 0.2,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userContent },
         ],
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`OpenAI 兼容接口失败 (HTTP ${res.status}): ${text.slice(0, 220)}`);
-    }
-    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-    return (data?.choices?.[0]?.message?.content || '').trim();
+      };
+      if (includeTemperature) {
+        payload.temperature = 0.2;
+      }
+
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+      } catch (err) {
+        throw wrapFetchError(err, timeoutMs);
+      }
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        // Some reasoning / newer OpenAI-compatible models reject custom `temperature` with HTTP 400.
+        if (includeTemperature && res.status === 400 && /temperature/i.test(text)) {
+          console.warn(`[LLMClient] Model "${model}" rejected temperature=0.2; retrying without temperature.`);
+          return send(false);
+        }
+        throw new Error(`OpenAI 兼容接口失败 (HTTP ${res.status}): ${text.slice(0, 220)}`);
+      }
+
+      const data = await res.json();
+      const { content, finishReason } = extractOpenAICompatContent(data);
+      if (!content) {
+        if (finishReason === 'length') {
+          throw new Error('模型输出被截断且正文为空 (finish_reason=length)，可能是推理 token 耗尽或接口 max_tokens 限制过小。');
+        }
+        throw new Error(`OpenAI 兼容接口返回了空内容 (finish_reason=${finishReason || 'unknown'})。`);
+      }
+      return content;
+    };
+
+    return send(true);
   }
 
   private async callAnthropic(
@@ -223,22 +257,27 @@ export class LLMClient implements SummaryLLM {
     userContent: string,
     timeoutMs: number,
   ): Promise<string> {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 4096,
-        temperature: 0.2,
-        system: systemPrompt,
-        messages: [{ role: 'user', content: userContent }],
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    let res: Response;
+    try {
+      res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 4096,
+          temperature: 0.2,
+          system: systemPrompt,
+          messages: [{ role: 'user', content: userContent }],
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err) {
+      throw wrapFetchError(err, timeoutMs);
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => '');
       throw new Error(`Anthropic API 失败 (HTTP ${res.status}): ${text.slice(0, 220)}`);
@@ -260,19 +299,24 @@ export class LLMClient implements SummaryLLM {
   ): Promise<string> {
     const cleanModel = model.replace(/^models\//, '');
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}:generateContent`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-      },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: userContent }] }],
-        generationConfig: { temperature: 0.2 },
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: userContent }] }],
+          generationConfig: { temperature: 0.2 },
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err) {
+      throw wrapFetchError(err, timeoutMs);
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => '');
       throw new Error(`Gemini API 失败 (HTTP ${res.status}): ${text.slice(0, 220)}`);

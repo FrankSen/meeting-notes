@@ -6,7 +6,8 @@ import { resolveSttEndpoint } from '../audio/sttEndpoints';
 import { RecordingSessionManager } from '../audio/RecordingSessionManager';
 import { MeetingDatabase } from '../db/MeetingDatabase';
 import { LLMClient } from '../llm/LLMClient';
-import { listNoteTemplates, runMeetingSummaryPipeline } from '../meeting/MeetingSummaryPipeline';
+import { listNoteTemplates } from '../meeting/MeetingSummaryPipeline';
+import { MeetingSummaryService } from '../meeting/MeetingSummaryService';
 import { buildExportText, exportMeetingToFile, type ExportFormat } from '../meeting/exporter';
 import { CredentialsStore, type CredentialKey } from '../security/CredentialsStore';
 import { SettingsStore, type AppSettings } from '../security/SettingsStore';
@@ -172,6 +173,8 @@ export function registerIpcHandlers(): void {
   const db = MeetingDatabase.getInstance();
   const llm = new LLMClient();
   const winCtrl = WindowController.getInstance();
+  const summaryService = MeetingSummaryService.getInstance();
+  summaryService.setBroadcaster(broadcast);
 
   recorder.on('state', (state) => broadcast('recording:state', state));
   recorder.on('level', (level) => broadcast('recording:level', level));
@@ -255,6 +258,9 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('recording:stop', async () => {
     const meeting = await recorder.stop();
     broadcast('meetings:updated', meeting?.id ?? null);
+    if (meeting?.id) {
+      summaryService.triggerAutoSummary(meeting.id);
+    }
     return { ok: true, meeting };
   });
 
@@ -332,42 +338,11 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('summary:templates', () => listNoteTemplates());
 
   ipcMain.handle('summary:generate', async (_e, params: { meetingId: string; templateId?: string }) => {
-    const meeting = db.getMeeting(params.meetingId);
-    if (!meeting) return { ok: false, error: '未找到该会议记录。' };
-    const segments = db.getSegments(meeting.id);
-    const settings = SettingsStore.getInstance().getAll();
-    try {
-      const output = await runMeetingSummaryPipeline({
-        meeting,
-        segments,
-        templateId: params.templateId,
-        summaryLanguage: settings.summaryLanguage,
-        llmClient: llm,
-        userDictionary: settings.userDictionary,
-        onProgress: (ev) => broadcast('summary:progress', ev),
-      });
-      const saved = db.saveSummary({
-        meetingId: meeting.id,
-        templateId: output.templateId,
-        title: output.title,
-        overview: output.overview,
-        markdown: output.markdown,
-        summaryJson: JSON.stringify(output.summary),
-        model: output.model,
-        provider: output.provider,
-      });
-      broadcast('meetings:updated', meeting.id);
-      return { ok: true, summary: saved, meeting: db.getMeeting(meeting.id) };
-    } catch (err) {
-      const message = redactSecrets(err instanceof Error ? err.message : String(err));
-      broadcast('summary:progress', {
-        meetingId: meeting.id,
-        status: 'failed',
-        detail: message,
-        progress: 0,
-      });
-      return { ok: false, error: message };
-    }
+    return summaryService.generate({
+      meetingId: params.meetingId,
+      templateId: params.templateId,
+      autoTrigger: false,
+    });
   });
 
   // ── Export & Clipboard ─────────────────────────────────────────────────

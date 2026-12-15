@@ -107,6 +107,13 @@ export const MeetingDetailView: React.FC<Props> = ({
     }
   }, [meeting.id]);
 
+  // Automatically switch to the Summary tab when post-recording auto-summary kicks off
+  useEffect(() => {
+    if (!isThisRecording && generating) {
+      setTab('summary');
+    }
+  }, [isThisRecording, generating]);
+
   useEffect(() => {
     if (!isThisRecording || recordingState.status !== 'recording') return;
     const timer = setInterval(() => setElapsedTick((v) => v + 1), 1000);

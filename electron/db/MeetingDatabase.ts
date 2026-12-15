@@ -378,5 +378,10 @@ function formatDefaultTitle(ms: number): string {
 }
 
 function isDefaultTitle(title: string): boolean {
-  return /^会议记录\s+\d{4}-\d{2}-\d{2}/.test(title.trim()) || /^Meeting\s+\d{4}-\d{2}-\d{2}/.test(title.trim());
+  const t = title.trim();
+  return (
+    /^会议记录\s+\d{4}-\d{2}-\d{2}/.test(t) ||
+    /^Meeting\s+\d{4}-\d{2}-\d{2}/.test(t) ||
+    t === '导入的会议记录'
+  );
 }

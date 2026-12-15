@@ -29,7 +29,19 @@ import type { SummaryLLM as LLMHelper } from '../llm/LLMClient';
 // these are writing tasks (prose polish, drafting, naming), not the benchmarked
 // structured-extraction route, and should fail back to a cheaper provider sooner than
 // extraction does if something is actually wrong.
-export const NOTE_CALL_TIMEOUT_MS = 30000;
+export const NOTE_CALL_TIMEOUT_MS = 60000;
+
+function formatCallError(err: unknown): string {
+  if (err instanceof Error) return err.message || err.name || 'unknown error';
+  return String(err || 'unknown error');
+}
+
+function isNonRetryableError(message: string): boolean {
+  return (
+    /HTTP\s+(401|403|404)\b/i.test(message) ||
+    /未配置.*(API Key|Base URL|接口地址)/i.test(message)
+  );
+}
 
 export interface StructuredValidation<T> {
   ok: boolean;
@@ -99,21 +111,59 @@ export async function generateStructured<T>(opts: GenerateStructuredOptions<T>):
 
   // Attempt 1: primary generation.
   let raw = '';
+  let callError: string | null = null;
   try {
     raw = await opts.llmHelper.generateMeetingSummary(system, opts.userContent, system, opts.callOpts) || '';
   } catch (e) {
+    callError = formatCallError(e);
+    console.warn(`[generateStructured:${opts.schemaName}] Attempt 1 failed: ${callError}`);
     raw = '';
   }
 
-  let parsed = extractJsonObject(raw);
+  let parsed = raw.trim() ? extractJsonObject(raw) : null;
   let result = opts.validate(parsed);
   if (result.ok && result.data !== undefined) {
     return { ok: true, data: result.data, raw, errors: result.errors, repaired: result.repaired, usedFallback: false };
   }
 
-  // Attempt 2: one repair retry — show the model its own (bad) output + the errors.
+  // Attempt 2:
+  // - If Attempt 1 returned NO usable text (error/timeout/empty response), NEVER send a
+  //   transcript-less "Previous output to correct: (empty)" repair prompt — doing so strips
+  //   the meeting transcript and tricks the model into replying "no transcript provided".
+  //   Instead, fail fast on non-retryable auth/config errors, or retry with the FULL original
+  //   system prompt + userContent.
+  // - Only run the JSON-repair prompt when Attempt 1 actually returned non-empty text that
+  //   failed JSON parsing or schema validation.
   if (!opts.disableRepairRetry) {
-    const repairSystem = `You returned JSON that failed validation for "${opts.schemaName}".
+    if (!raw.trim()) {
+      if (!callError || !isNonRetryableError(callError)) {
+        let retryRaw = '';
+        try {
+          retryRaw = await opts.llmHelper.generateMeetingSummary(system, opts.userContent, system, opts.callOpts) || '';
+        } catch (e) {
+          callError = formatCallError(e);
+          console.warn(`[generateStructured:${opts.schemaName}] Attempt 2 (full retry) failed: ${callError}`);
+          retryRaw = '';
+        }
+        if (retryRaw.trim()) {
+          const retryParsed = extractJsonObject(retryRaw);
+          const retryResult = opts.validate(retryParsed);
+          if (retryResult.ok && retryResult.data !== undefined) {
+            return {
+              ok: true,
+              data: retryResult.data,
+              raw: retryRaw,
+              errors: retryResult.errors,
+              repaired: retryResult.repaired,
+              usedFallback: false,
+            };
+          }
+          raw = retryRaw;
+          result = retryResult;
+        }
+      }
+    } else {
+      const repairSystem = `You returned JSON that failed validation for "${opts.schemaName}".
 Fix it and return ONLY corrected JSON matching the required shape. No prose, no fences.
 
 Validation errors:
@@ -121,27 +171,42 @@ ${(result.errors.length ? result.errors : ['invalid or missing JSON']).map(e => 
 
 Required JSON shape:
 ${opts.jsonShapeHint}`;
-    const repairUser = `Previous output to correct:\n${raw || '(empty)'}`;
-    let repairRaw = '';
-    try {
-      repairRaw = await opts.llmHelper.generateMeetingSummary(repairSystem, repairUser, repairSystem, opts.callOpts) || '';
-    } catch {
-      repairRaw = '';
+      const repairUser = `Previous output to correct:\n${raw}`;
+      let repairRaw = '';
+      try {
+        repairRaw = await opts.llmHelper.generateMeetingSummary(repairSystem, repairUser, repairSystem, opts.callOpts) || '';
+      } catch (e) {
+        callError = formatCallError(e);
+        console.warn(`[generateStructured:${opts.schemaName}] Attempt 2 (JSON repair) failed: ${callError}`);
+        repairRaw = '';
+      }
+      if (repairRaw.trim()) {
+        const repairedParsed = extractJsonObject(repairRaw);
+        const repairedResult = opts.validate(repairedParsed);
+        if (repairedResult.ok && repairedResult.data !== undefined) {
+          return {
+            ok: true,
+            data: repairedResult.data,
+            raw: repairRaw,
+            errors: repairedResult.errors,
+            repaired: true,
+            usedFallback: false,
+          };
+        }
+        raw = repairRaw;
+        result = repairedResult;
+      }
     }
-    const repairedParsed = extractJsonObject(repairRaw);
-    const repairedResult = opts.validate(repairedParsed);
-    if (repairedResult.ok && repairedResult.data !== undefined) {
-      return { ok: true, data: repairedResult.data, raw: repairRaw, errors: repairedResult.errors, repaired: true, usedFallback: false };
-    }
-    // Keep the better of the two error sets for telemetry.
-    raw = repairRaw || raw;
-    result = repairedResult;
   }
 
   // Attempt 3: deterministic fallback.
   if (opts.fallback) {
-    return { ok: true, data: opts.fallback(), raw, errors: result.errors, repaired: true, usedFallback: true };
+    return { ok: true, data: opts.fallback(), raw, errors: callError ? [callError, ...result.errors] : result.errors, repaired: true, usedFallback: true };
   }
 
-  return { ok: false, raw, errors: result.errors.length ? result.errors : ['failed to produce valid JSON'], repaired: result.repaired, usedFallback: false };
+  const finalErrors = callError
+    ? [callError, ...result.errors.filter((e) => e !== callError)]
+    : (result.errors.length ? result.errors : ['failed to produce valid JSON']);
+
+  return { ok: false, raw, errors: finalErrors, repaired: result.repaired, usedFallback: false };
 }
