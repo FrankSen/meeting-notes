@@ -16,7 +16,7 @@ export interface SttProvider extends EventEmitter {
 }
 
 /** Build a standard 44-byte WAV header for 16kHz 16-bit LE mono PCM. */
-function pcm16kToWav(pcm: Buffer): Buffer {
+export function pcm16kToWav(pcm: Buffer): Buffer {
   const header = Buffer.alloc(44);
   const sampleRate = 16000;
   const numChannels = 1;
@@ -69,6 +69,7 @@ export class WhisperRestSTT extends EventEmitter implements SttProvider {
       model: string;
       language: string;
       prompt?: string;
+      omitOptionalFields?: boolean;
     },
   ) {
     super();
@@ -139,9 +140,11 @@ export class WhisperRestSTT extends EventEmitter implements SttProvider {
       const form = new FormData();
       form.append('file', new Blob([new Uint8Array(wav)], { type: 'audio/wav' }), 'audio.wav');
       form.append('model', this.opts.model);
-      const lang = isoLanguageFor(this.opts.language);
-      if (lang) form.append('language', lang);
-      if (this.opts.prompt) form.append('prompt', this.opts.prompt);
+      if (!this.opts.omitOptionalFields) {
+        const lang = isoLanguageFor(this.opts.language);
+        if (lang) form.append('language', lang);
+        if (this.opts.prompt) form.append('prompt', this.opts.prompt);
+      }
 
       const headers: Record<string, string> = {};
       if (this.opts.apiKey) headers.Authorization = `Bearer ${this.opts.apiKey}`;
@@ -154,10 +157,27 @@ export class WhisperRestSTT extends EventEmitter implements SttProvider {
       });
       if (!res.ok) {
         const body = await res.text().catch(() => '');
-        throw new Error(`Whisper STT HTTP ${res.status}: ${body.slice(0, 200)}`);
+        throw new Error(`STT HTTP ${res.status}: ${body.slice(0, 200)}`);
       }
-      const data = (await res.json()) as { text?: string };
-      const text = (data?.text || '').trim();
+      const contentType = res.headers.get('content-type') || '';
+      let text = '';
+      if (contentType.includes('application/json')) {
+        const data = (await res.json()) as {
+          text?: string;
+          transcript?: string;
+          result?: string;
+          data?: { text?: string };
+        };
+        text = String(data?.text || data?.transcript || data?.result || data?.data?.text || '').trim();
+      } else {
+        const rawText = (await res.text()).trim();
+        try {
+          const parsed = JSON.parse(rawText) as { text?: string; transcript?: string; result?: string };
+          text = String(parsed?.text || parsed?.transcript || parsed?.result || '').trim();
+        } catch {
+          text = rawText;
+        }
+      }
       if (text && /[\p{L}\p{N}]/u.test(text)) {
         this.emit('transcript', { text, isFinal: true, confidence: 0.9 } satisfies SttTranscriptEvent);
       }
@@ -180,6 +200,7 @@ export class DeepgramStreamingSTT extends EventEmitter implements SttProvider {
       apiKey: string;
       model?: string;
       language: string;
+      endpoint?: string;
     },
   ) {
     super();
@@ -201,7 +222,9 @@ export class DeepgramStreamingSTT extends EventEmitter implements SttProvider {
     const lang = isoLanguageFor(this.opts.language);
     params.set('language', lang || 'multi');
 
-    const ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params.toString()}`, {
+    const base = (this.opts.endpoint || 'wss://api.deepgram.com/v1/listen').trim();
+    const sep = base.includes('?') ? '&' : '?';
+    const ws = new WebSocket(`${base}${sep}${params.toString()}`, {
       headers: { Authorization: `Token ${this.opts.apiKey}` },
     });
     this.ws = ws;
@@ -291,6 +314,7 @@ export class OpenAIRealtimeSTT extends EventEmitter implements SttProvider {
       apiKey: string;
       language: string;
       model?: string;
+      endpoint?: string;
     },
   ) {
     super();
@@ -299,7 +323,8 @@ export class OpenAIRealtimeSTT extends EventEmitter implements SttProvider {
   public start(): void {
     if (this.active) return;
     this.active = true;
-    const ws = new WebSocket('wss://api.openai.com/v1/realtime?intent=transcription', {
+    const url = (this.opts.endpoint || 'wss://api.openai.com/v1/realtime?intent=transcription').trim();
+    const ws = new WebSocket(url, {
       headers: {
         Authorization: `Bearer ${this.opts.apiKey}`,
         'OpenAI-Beta': 'realtime=v1',
@@ -370,17 +395,19 @@ export class QwenRealtimeSTT extends EventEmitter implements SttProvider {
   private ws: WebSocket | null = null;
   private active = false;
 
-  constructor(private readonly opts: { apiKey: string; language: string }) {
+  constructor(private readonly opts: { apiKey: string; language: string; endpoint?: string }) {
     super();
   }
 
   public start(): void {
     if (this.active) return;
     this.active = true;
-    const ws = new WebSocket(
-      'wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen3-asr-flash-realtime',
-      { headers: { Authorization: `Bearer ${this.opts.apiKey}` } },
-    );
+    const url = (
+      this.opts.endpoint || 'wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen3-asr-flash-realtime'
+    ).trim();
+    const ws = new WebSocket(url, {
+      headers: { Authorization: `Bearer ${this.opts.apiKey}` },
+    });
     this.ws = ws;
 
     ws.on('open', () => {

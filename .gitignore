@@ -6,6 +6,9 @@ native-audio/target/
 native-audio/*.node
 resources/apple-speech/
 resources/macos-audio/
+website/node_modules/
+website/dist/
+*.tsbuildinfo
 .DS_Store
 *.log
 .env

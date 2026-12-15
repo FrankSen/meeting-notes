@@ -2,6 +2,119 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --font-system: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+
+  /* Lavender / Periwinkle scale matching original design */
+  --lavender-50:  #F7F4FF;
+  --lavender-100: #EFEAFE;
+  --lavender-200: #DED4FD;
+  --lavender-300: #C4B3FB;
+  --lavender-400: #9C6FF3;
+  --lavender-500: #7C5CFF;
+  --lavender-600: #6D4AE8;
+  --lavender-700: #5B3FD0;
+  --lavender-800: #3F2593;
+  --lavender-900: #261A57;
+
+  --toggle-on: #7C5CFF;
+
+  /* Default: Light theme (Apple gray + Lavender) */
+  --bg-main: #F2F2F7;
+  --bg-secondary: #EBEBF0;
+  --bg-sidebar: #EBEBF0;
+  --bg-settings-sidebar: #F1F0F6;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #FBFBFD;
+  --bg-input: #F5F5F9;
+  --bg-item-surface: #E9E9EF;
+  --bg-item-active: color-mix(in srgb, var(--lavender-600) 13%, transparent);
+  --bg-row-hover: rgba(109, 74, 232, 0.06);
+  --bg-toggle-off: #D1D1D6;
+
+  --text-primary: #1D1D1F;
+  --text-secondary: #6E6E73;
+  --text-tertiary: #86868B;
+  --text-danger: #D70015;
+
+  --accent-primary: var(--lavender-600);
+  --accent-hover: var(--lavender-700);
+  --accent-soft: color-mix(in srgb, var(--lavender-600) 11%, transparent);
+  --accent-border: color-mix(in srgb, var(--lavender-600) 26%, transparent);
+  --on-accent: #FFFFFF;
+
+  --border-subtle: rgba(60, 60, 67, 0.11);
+  --border-muted: rgba(60, 60, 67, 0.18);
+
+  --shadow-card: 0 1px 2px rgba(15, 15, 30, 0.04), 0 4px 14px rgba(15, 15, 30, 0.04);
+  --shadow-modal: 0 20px 60px rgba(15, 15, 35, 0.22), 0 2px 10px rgba(15, 15, 35, 0.08);
+
+  --badge-saved-bg: #DCFCE7;
+  --badge-saved-text: #15803D;
+  --badge-me-bg: color-mix(in srgb, var(--lavender-600) 12%, transparent);
+  --badge-me-text: var(--lavender-700);
+  --badge-other-bg: #E0F2FE;
+  --badge-other-text: #0369A1;
+}
+
+[data-theme='dark'] {
+  --bg-main: #1E1E21;
+  --bg-secondary: #18181B;
+  --bg-sidebar: #18181B;
+  --bg-settings-sidebar: #1A1A1E;
+  --bg-card: #242429;
+  --bg-elevated: #27272C;
+  --bg-input: #1B1B1F;
+  --bg-item-surface: #2B2B31;
+  --bg-item-active: color-mix(in srgb, var(--lavender-300) 16%, transparent);
+  --bg-row-hover: rgba(255, 255, 255, 0.06);
+  --bg-toggle-off: #3A3A40;
+
+  --text-primary: #F5F5F7;
+  --text-secondary: #A1A1AA;
+  --text-tertiary: #71717A;
+  --text-danger: #F87171;
+
+  --accent-primary: var(--lavender-400);
+  --accent-hover: var(--lavender-300);
+  --accent-soft: color-mix(in srgb, var(--lavender-300) 15%, transparent);
+  --accent-border: color-mix(in srgb, var(--lavender-300) 28%, transparent);
+  --on-accent: #14102A;
+
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-muted: rgba(255, 255, 255, 0.16);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 20px rgba(0, 0, 0, 0.22);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.55);
+
+  --badge-saved-bg: rgba(34, 197, 94, 0.18);
+  --badge-saved-text: #4ADE80;
+  --badge-me-bg: color-mix(in srgb, var(--lavender-300) 18%, transparent);
+  --badge-me-text: var(--lavender-200);
+  --badge-other-bg: rgba(56, 189, 248, 0.16);
+  --badge-other-text: #7DD3FC;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-system);
+  -webkit-font-smoothing: antialiased;
+}
+
+body:not(.overlay-body) {
+  background-color: var(--bg-main);
+  color: var(--text-primary);
+}
+
+body.overlay-body {
+  background-color: transparent !important;
+  overflow: hidden;
+}
+
 .titlebar-drag {
   -webkit-app-region: drag;
 }
@@ -10,6 +123,7 @@
   -webkit-app-region: no-drag;
 }
 
+/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -20,10 +134,94 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(120, 120, 138, 0.28);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.4);
+  background: rgba(120, 120, 138, 0.45);
+}
+
+/* Settings card utility matching original design */
+.settings-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+}
+
+/* Markdown prose adapted to Light & Dark semantic variables */
+.mn-markdown {
+  color: var(--text-primary);
+  font-size: 13.5px;
+  line-height: 1.72;
+}
+
+.mn-markdown h1 {
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin: 0 0 0.75rem;
+  color: var(--text-primary);
+}
+
+.mn-markdown h2 {
+  font-size: 1.02rem;
+  font-weight: 600;
+  margin: 1.25rem 0 0.55rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.mn-markdown h3 {
+  font-size: 0.92rem;
+  font-weight: 600;
+  margin: 0.9rem 0 0.4rem;
+  color: var(--text-primary);
+}
+
+.mn-markdown p {
+  margin: 0.45rem 0;
+  color: var(--text-primary);
+}
+
+.mn-markdown blockquote {
+  margin: 0.6rem 0 1rem;
+  padding: 0.45rem 0.85rem;
+  border-left: 3px solid var(--accent-primary);
+  background: var(--accent-soft);
+  border-radius: 0 10px 10px 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.mn-markdown ul,
+.mn-markdown ol {
+  margin: 0.4rem 0 0.75rem;
+  padding-left: 1.35rem;
+}
+
+.mn-markdown ul {
+  list-style-type: disc;
+}
+
+.mn-markdown ol {
+  list-style-type: decimal;
+}
+
+.mn-markdown li {
+  margin: 0.28rem 0;
+}
+
+.mn-markdown code {
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 0.1rem 0.35rem;
+  font-size: 12px;
+}
+
+.mn-markdown strong {
+  font-weight: 600;
+  color: var(--text-primary);
 }

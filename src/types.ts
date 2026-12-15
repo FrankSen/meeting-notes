@@ -82,8 +82,11 @@ export interface MeetingSummaryRecord {
 export interface TemplateInfo {
   id: string;
   name: string;
+  nameEn?: string;
   group: string;
+  groupEn?: string;
   description: string;
+  sections?: string[];
 }
 
 export interface SummaryProgress {
@@ -95,6 +98,7 @@ export interface SummaryProgress {
 
 export type SttProviderType =
   | 'apple-speech'
+  | 'custom-http'
   | 'openai-whisper'
   | 'openai-realtime'
   | 'groq-whisper'
@@ -102,8 +106,42 @@ export type SttProviderType =
   | 'qwen-realtime';
 
 export type LlmProviderType = 'ollama' | 'openai' | 'openai-compat' | 'anthropic' | 'gemini';
+export type UiLanguage = 'zh' | 'en';
+export type ThemePreference = 'light' | 'dark' | 'system';
+export type CloseBehavior = 'tray' | 'quit';
+export type OverlayStyle = 'default' | 'liquid-glass' | 'modern';
+
+export interface ShortcutConfig {
+  toggleOverlay: string;
+  toggleOverlayExpand: string;
+  toggleRecording: string;
+  toggleMainWindow: string;
+}
+
+export interface ShortcutStatus {
+  toggleOverlay: boolean;
+  toggleOverlayExpand: boolean;
+  toggleRecording: boolean;
+  toggleMainWindow: boolean;
+}
+
+export interface OverlayState {
+  visible: boolean;
+  expanded: boolean;
+}
 
 export interface AppSettings {
+  uiLanguage: UiLanguage;
+  theme: ThemePreference;
+  closeBehavior: CloseBehavior;
+  overlayStyle: OverlayStyle;
+  overlayOpacity: number;
+  overlayAlwaysOnTop: boolean;
+  overlayAutoShowOnRecord: boolean;
+  overlayMinimizeMainOnRecord: boolean;
+  overlayPosition: { x: number; y: number } | null;
+  shortcuts: ShortcutConfig;
+
   inputDeviceId: string | null;
   outputDeviceId: string | null;
   captureSystemAudio: boolean;
@@ -111,7 +149,11 @@ export interface AppSettings {
   echoGuardEnabled: boolean;
   sttProvider: SttProviderType;
   sttLanguage: string;
+  sttCustomUrls: Partial<Record<SttProviderType, string>>;
+  customSttUrl: string;
+  customSttModel: string;
   openaiSttBaseUrl: string;
+  openaiSttModel: string;
   groqSttModel: string;
   deepgramModel: string;
   userDictionary: string[];
@@ -133,12 +175,49 @@ export interface CredentialStatusResponse {
   keys: Record<string, { configured: boolean; masked: string }>;
 }
 
+export interface AppInfo {
+  version: string;
+  platform: string;
+  arch: string;
+  userDataPath: string;
+}
+
 export interface MeetingApi {
+  platform: string;
+
+  // Window & Overlay
+  windowMinimize(): Promise<void>;
+  windowMaximize(): Promise<void>;
+  windowClose(): Promise<void>;
+  windowIsMaximized(): Promise<boolean>;
+  showMainWindow(openSettings?: boolean): Promise<void>;
+  minimizeToOverlay(): Promise<OverlayState>;
+  onWindowMaximizedChanged(cb: (maximized: boolean) => void): () => void;
+  onOpenSettingsRequest(cb: () => void): () => void;
+
+  getOverlayState(): Promise<OverlayState>;
+  showOverlay(expanded?: boolean): Promise<OverlayState>;
+  hideOverlay(): Promise<OverlayState>;
+  toggleOverlay(): Promise<OverlayState>;
+  setOverlayExpanded(expanded: boolean): Promise<OverlayState>;
+  toggleOverlayExpand(): Promise<OverlayState>;
+  onOverlayState(cb: (state: OverlayState) => void): () => void;
+
+  getSystemTheme(): Promise<'light' | 'dark'>;
+  onSystemThemeChanged(cb: (theme: 'light' | 'dark') => void): () => void;
+  getShortcutStatus(): Promise<ShortcutStatus>;
+
+  getAppInfo(): Promise<AppInfo>;
+  openDataDir(): Promise<boolean>;
+  openExternal(url: string): Promise<boolean>;
+
+  // Audio & Permissions
   listAudioDevices(): Promise<AudioDeviceList>;
   getAppleSpeechLocales(): Promise<AppleSpeechLocales>;
   getPermissions(): Promise<{ microphone: string; screen: string }>;
   requestMicPermission(): Promise<boolean>;
 
+  // Recording
   getRecordingState(): Promise<RecordingState>;
   startRecording(opts?: { title?: string; templateId?: string }): Promise<{ ok: boolean; meeting?: MeetingRecord; error?: string }>;
   pauseRecording(): Promise<RecordingState>;
@@ -151,6 +230,7 @@ export interface MeetingApi {
   onRecordingInterim(cb: (ev: LiveInterim) => void): () => void;
   onSttStatus(cb: (ev: { channel: string; message: string }) => void): () => void;
 
+  // Meetings
   listMeetings(query?: string): Promise<MeetingListItem[]>;
   getMeeting(id: string): Promise<{
     meeting: MeetingRecord;
@@ -159,8 +239,11 @@ export interface MeetingApi {
   } | null>;
   createManualMeeting(input: { title?: string; rawTranscript: string; userNotes?: string }): Promise<MeetingRecord>;
   updateMeeting(id: string, patch: { title?: string; userNotes?: string; templateId?: string }): Promise<MeetingRecord | null>;
+  appendMeetingNote(meetingId: string, note: string): Promise<MeetingRecord | null>;
   deleteMeeting(id: string): Promise<boolean>;
+  onMeetingsUpdated(cb: (meetingId: string | null) => void): () => void;
 
+  // Summaries
   listTemplates(): Promise<TemplateInfo[]>;
   generateSummary(params: { meetingId: string; templateId?: string }): Promise<{
     ok: boolean;
@@ -170,6 +253,7 @@ export interface MeetingApi {
   }>;
   onSummaryProgress(cb: (ev: SummaryProgress) => void): () => void;
 
+  // Export
   exportMeeting(params: {
     meetingId: string;
     format: 'markdown' | 'txt' | 'json' | 'pdf';
@@ -177,13 +261,16 @@ export interface MeetingApi {
   }): Promise<{ ok: boolean; filePath?: string; canceled?: boolean; error?: string }>;
   copyMarkdown(params: { meetingId: string; includeTranscript?: boolean }): Promise<boolean>;
 
+  // Settings & Credentials
   getSettings(): Promise<AppSettings>;
   updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>;
+  onSettingsChanged(cb: (settings: AppSettings) => void): () => void;
   getCredentialStatus(): Promise<CredentialStatusResponse>;
   setCredential(key: string, value: string): Promise<{ ok: boolean; keys: CredentialStatusResponse['keys'] }>;
   clearAllCredentials(): Promise<{ ok: boolean; keys: CredentialStatusResponse['keys'] }>;
   testLlmConnection(): Promise<{ ok: boolean; message: string; latencyMs: number }>;
   listOllamaModels(baseUrl?: string): Promise<string[]>;
+  testSttConnection(): Promise<{ ok: boolean; message: string; latencyMs: number }>;
 }
 
 declare global {

@@ -7,6 +7,34 @@ function subscribe<T>(channel: string, cb: (payload: T) => void): () => void {
 }
 
 contextBridge.exposeInMainWorld('meetingApi', {
+  platform: process.platform,
+
+  // Window & Overlay Controls
+  windowMinimize: () => ipcRenderer.invoke('window:minimize'),
+  windowMaximize: () => ipcRenderer.invoke('window:maximize'),
+  windowClose: () => ipcRenderer.invoke('window:close'),
+  windowIsMaximized: () => ipcRenderer.invoke('window:is-maximized'),
+  showMainWindow: (openSettings?: boolean) => ipcRenderer.invoke('window:show-main', openSettings),
+  minimizeToOverlay: () => ipcRenderer.invoke('window:minimize-to-overlay'),
+  onWindowMaximizedChanged: (cb: (maximized: boolean) => void) => subscribe('window:maximized-changed', cb),
+  onOpenSettingsRequest: (cb: () => void) => subscribe('ui:open-settings', cb),
+
+  getOverlayState: () => ipcRenderer.invoke('overlay:get-state'),
+  showOverlay: (expanded?: boolean) => ipcRenderer.invoke('overlay:show', expanded),
+  hideOverlay: () => ipcRenderer.invoke('overlay:hide'),
+  toggleOverlay: () => ipcRenderer.invoke('overlay:toggle'),
+  setOverlayExpanded: (expanded: boolean) => ipcRenderer.invoke('overlay:set-expanded', expanded),
+  toggleOverlayExpand: () => ipcRenderer.invoke('overlay:toggle-expand'),
+  onOverlayState: (cb: (state: { visible: boolean; expanded: boolean }) => void) => subscribe('overlay:state', cb),
+
+  getSystemTheme: () => ipcRenderer.invoke('theme:system'),
+  onSystemThemeChanged: (cb: (theme: 'light' | 'dark') => void) => subscribe('theme:system-changed', cb),
+  getShortcutStatus: () => ipcRenderer.invoke('shortcuts:status'),
+
+  getAppInfo: () => ipcRenderer.invoke('app:info'),
+  openDataDir: () => ipcRenderer.invoke('app:open-data-dir'),
+  openExternal: (url: string) => ipcRenderer.invoke('app:open-external', url),
+
   // Audio & Permissions
   listAudioDevices: () => ipcRenderer.invoke('audio:list-devices'),
   getAppleSpeechLocales: () => ipcRenderer.invoke('audio:apple-speech-locales'),
@@ -34,7 +62,10 @@ contextBridge.exposeInMainWorld('meetingApi', {
     ipcRenderer.invoke('meetings:create-manual', input),
   updateMeeting: (id: string, patch: { title?: string; userNotes?: string; templateId?: string }) =>
     ipcRenderer.invoke('meetings:update', id, patch),
+  appendMeetingNote: (meetingId: string, note: string) =>
+    ipcRenderer.invoke('meetings:append-note', { meetingId, note }),
   deleteMeeting: (id: string) => ipcRenderer.invoke('meetings:delete', id),
+  onMeetingsUpdated: (cb: (meetingId: string | null) => void) => subscribe('meetings:updated', cb),
 
   // Summaries
   listTemplates: () => ipcRenderer.invoke('summary:templates'),
@@ -48,12 +79,14 @@ contextBridge.exposeInMainWorld('meetingApi', {
   copyMarkdown: (params: { meetingId: string; includeTranscript?: boolean }) =>
     ipcRenderer.invoke('meetings:copy-markdown', params),
 
-  // Settings & Credentials (masked status only; raw keys never cross IPC back to renderer)
+  // Settings & Credentials
   getSettings: () => ipcRenderer.invoke('settings:get'),
   updateSettings: (patch: Record<string, unknown>) => ipcRenderer.invoke('settings:update', patch),
+  onSettingsChanged: (cb: (settings: any) => void) => subscribe('settings:changed', cb),
   getCredentialStatus: () => ipcRenderer.invoke('credentials:status'),
   setCredential: (key: string, value: string) => ipcRenderer.invoke('credentials:set', key, value),
   clearAllCredentials: () => ipcRenderer.invoke('credentials:clear-all'),
   testLlmConnection: () => ipcRenderer.invoke('llm:test'),
   listOllamaModels: (baseUrl?: string) => ipcRenderer.invoke('llm:ollama-models', baseUrl),
+  testSttConnection: () => ipcRenderer.invoke('stt:test'),
 });

@@ -143,7 +143,7 @@ ${grounded}`;
   // naming the meeting costs no request of its own. The raw title is returned as the
   // model wrote it; the caller vets it (MeetingPersistence.vetProposedTitle) and keeps
   // it even when the overview itself is rejected by the gate.
-  async polishOverview(p: PolishSummaryParams & { briefs?: string[]; topics?: string[]; totalTokensEstimate?: number; notesContext?: NotesPromptContext | null }): Promise<{ overview: string | null; title: string | null }> {
+  async polishOverview(p: PolishSummaryParams & { briefs?: string[]; topics?: string[]; totalTokensEstimate?: number; notesContext?: NotesPromptContext | null; outputLanguageRule?: string }): Promise<{ overview: string | null; title: string | null }> {
     const noteCorpus = this.buildGroundedNotes(p);
     const timeline = (p.briefs || []).filter(Boolean);
     const topics = (p.topics || []).filter(Boolean);
@@ -171,7 +171,7 @@ ${grounded}`;
 STRICT RULES:
 - Use ONLY the facts in the NOTES below. Introduce NO new information, name, number, date, company, or owner not already present.
 - No filler ("productive discussion", "the team aligned", "great meeting"). Every sentence must carry a real fact — writing more paragraphs is not licence to pad; only expand if the notes actually contain that much grounded content.
-- ${MEETING_TITLE_RULE}. Only what the notes say, like the overview.
+- ${MEETING_TITLE_RULE}. Only what the notes say, like the overview.${p.outputLanguageRule ? `\n- ${p.outputLanguageRule}` : ''}
 - If the notes contain no substance, return an empty "overview" string and an empty "title".${contextText ? `
 - The context below is background for naming people, organisations and the meeting correctly. Name someone only where the NOTES tie them to what happened; never say who attended from the invite. When the user's own notes are present, lead with what they marked as important.
 

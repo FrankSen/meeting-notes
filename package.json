@@ -1,6 +1,6 @@
 {
   "name": "meeting-notes",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local-first, zero-telemetry desktop app for dual-channel meeting transcription and structured meeting summarization.",
   "main": "dist-electron/main.js",
   "engines": {
@@ -23,7 +23,9 @@
     "test:native": "node tests/native-audio-smoke.mjs",
     "audit:privacy": "node scripts/audit-privacy.mjs",
     "package": "npm run build:all && node scripts/package-mac.mjs",
-    "package:win": "npm run build && node scripts/package-win.mjs"
+    "package:win": "npm run build && node scripts/package-win.mjs",
+    "website:dev": "npm --prefix website run dev",
+    "website:build": "npm --prefix website run build"
   },
   "build": {
     "appId": "com.local.meetingnotes",

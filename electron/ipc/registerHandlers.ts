@@ -1,6 +1,8 @@
-import { app, BrowserWindow, clipboard, ipcMain, systemPreferences } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, shell, systemPreferences } from 'electron';
 import { listAudioDevices } from '../audio/AudioDeviceService';
 import { readAppleSpeechLocales } from '../audio/AppleSpeechSTT';
+import { pcm16kToWav } from '../audio/CloudSttProviders';
+import { resolveSttEndpoint } from '../audio/sttEndpoints';
 import { RecordingSessionManager } from '../audio/RecordingSessionManager';
 import { MeetingDatabase } from '../db/MeetingDatabase';
 import { LLMClient } from '../llm/LLMClient';
@@ -9,12 +11,159 @@ import { buildExportText, exportMeetingToFile, type ExportFormat } from '../meet
 import { CredentialsStore, type CredentialKey } from '../security/CredentialsStore';
 import { SettingsStore, type AppSettings } from '../security/SettingsStore';
 import { redactSecrets } from '../security/redact';
+import { WindowController } from '../window/WindowController';
 
 function broadcast(channel: string, payload: unknown): void {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) {
-      win.webContents.send(channel, payload);
+  WindowController.getInstance().broadcast(channel, payload);
+}
+
+async function testSttConnection(): Promise<{ ok: boolean; message: string; latencyMs: number }> {
+  const started = Date.now();
+  const settings = SettingsStore.getInstance().getAll();
+  const creds = CredentialsStore.getInstance();
+  const provider = settings.sttProvider;
+
+  try {
+    if (provider === 'apple-speech') {
+      if (process.platform !== 'darwin') {
+        return { ok: false, message: 'Apple Speech 仅支持 macOS 26 及以上系统。', latencyMs: Date.now() - started };
+      }
+      const info = await readAppleSpeechLocales();
+      return info.available
+        ? {
+            ok: true,
+            message: `Apple Speech 本地引擎就绪（已安装 ${info.installed.length} 个离线语言包）`,
+            latencyMs: Date.now() - started,
+          }
+        : {
+            ok: false,
+            message: '当前 macOS 版本或环境不可用 Apple Speech，请切换其他 STT 引擎。',
+            latencyMs: Date.now() - started,
+          };
     }
+
+    if (provider === 'custom-http') {
+      const endpoint = resolveSttEndpoint(settings, 'custom-http');
+      if (!endpoint) {
+        return { ok: false, message: '请先填写自定义语音识别请求地址。', latencyMs: Date.now() - started };
+      }
+      const apiKey = creds.get('customSttApiKey');
+      const model = settings.customSttModel?.trim() || 'funasr-offline';
+      const silentWav = pcm16kToWav(Buffer.alloc(16000 * 2 * 0.4));
+      const form = new FormData();
+      form.append('file', new Blob([new Uint8Array(silentWav)], { type: 'audio/wav' }), 'probe.wav');
+      form.append('model', model);
+      const headers: Record<string, string> = {};
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: form,
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        throw new Error(`HTTP ${res.status}: ${body.slice(0, 160)}`);
+      }
+      return {
+        ok: true,
+        message: `连接成功 (${endpoint} · model=${model})`,
+        latencyMs: Date.now() - started,
+      };
+    }
+
+    if (provider === 'openai-whisper' || provider === 'openai-realtime') {
+      const apiKey = creds.get('openaiSttApiKey') || creds.get('openaiApiKey');
+      const endpoint = resolveSttEndpoint(settings, provider);
+      const isCustom = Boolean(
+        settings.sttCustomUrls?.[provider]?.trim() ||
+          (provider === 'openai-whisper' && settings.openaiSttBaseUrl?.trim()),
+      );
+      if (!apiKey && !isCustom) {
+        return { ok: false, message: '请先填写并保存 OpenAI API Key。', latencyMs: Date.now() - started };
+      }
+      const headers: Record<string, string> = {};
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+      if (provider === 'openai-whisper') {
+        const modelsUrl = endpoint.replace(/\/audio\/transcriptions$/i, '/models');
+        const res = await fetch(modelsUrl, { headers, signal: AbortSignal.timeout(10_000) });
+        if (res.ok) {
+          return { ok: true, message: `连接成功 (${endpoint})`, latencyMs: Date.now() - started };
+        }
+        // Fallback: probe transcription endpoint directly (for whisper.cpp / custom servers without /models)
+        const silentWav = pcm16kToWav(Buffer.alloc(16000 * 2 * 0.4));
+        const form = new FormData();
+        form.append('file', new Blob([new Uint8Array(silentWav)], { type: 'audio/wav' }), 'probe.wav');
+        form.append('model', settings.openaiSttModel?.trim() || 'whisper-1');
+        const probeRes = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: form,
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!probeRes.ok) {
+          const body = await probeRes.text().catch(() => '');
+          throw new Error(`HTTP ${probeRes.status}: ${body.slice(0, 140)}`);
+        }
+        return { ok: true, message: `连接成功 (${endpoint})`, latencyMs: Date.now() - started };
+      }
+      const httpProbe = endpoint.replace(/^wss:/i, 'https:').replace(/^ws:/i, 'http:').replace(/\/realtime.*$/i, '/models');
+      const res = await fetch(httpProbe, { headers, signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        throw new Error(`HTTP ${res.status}: ${body.slice(0, 140)}`);
+      }
+      return { ok: true, message: `连接成功 (${endpoint})`, latencyMs: Date.now() - started };
+    }
+
+    if (provider === 'groq-whisper') {
+      const apiKey = creds.get('groqSttApiKey');
+      if (!apiKey) return { ok: false, message: '请先填写并保存 Groq API Key。', latencyMs: Date.now() - started };
+      const endpoint = resolveSttEndpoint(settings, 'groq-whisper');
+      const modelsUrl = endpoint.replace(/\/audio\/transcriptions$/i, '/models');
+      const res = await fetch(modelsUrl, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return { ok: true, message: `连接成功 (${endpoint})`, latencyMs: Date.now() - started };
+    }
+
+    if (provider === 'deepgram') {
+      const apiKey = creds.get('deepgramApiKey');
+      if (!apiKey) return { ok: false, message: '请先填写并保存 Deepgram API Key。', latencyMs: Date.now() - started };
+      const endpoint = resolveSttEndpoint(settings, 'deepgram');
+      const probeUrl = endpoint.replace(/^wss:/i, 'https:').replace(/^ws:/i, 'http:').replace(/\/listen.*$/i, '/projects');
+      const res = await fetch(probeUrl, {
+        headers: { Authorization: `Token ${apiKey}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return { ok: true, message: `连接成功 (${endpoint})`, latencyMs: Date.now() - started };
+    }
+
+    if (provider === 'qwen-realtime') {
+      const apiKey = creds.get('qwenAsrApiKey');
+      if (!apiKey) {
+        return { ok: false, message: '请先填写并保存阿里云 DashScope API Key。', latencyMs: Date.now() - started };
+      }
+      const endpoint = resolveSttEndpoint(settings, 'qwen-realtime');
+      const res = await fetch('https://dashscope.aliyuncs.com/compatible-mode/v1/models', {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return { ok: true, message: `连接成功 (${endpoint})`, latencyMs: Date.now() - started };
+    }
+
+    return { ok: false, message: `未知 STT 引擎: ${provider}`, latencyMs: Date.now() - started };
+  } catch (err) {
+    return {
+      ok: false,
+      message: redactSecrets(err instanceof Error ? err.message : String(err)),
+      latencyMs: Date.now() - started,
+    };
   }
 }
 
@@ -22,6 +171,7 @@ export function registerIpcHandlers(): void {
   const recorder = RecordingSessionManager.getInstance();
   const db = MeetingDatabase.getInstance();
   const llm = new LLMClient();
+  const winCtrl = WindowController.getInstance();
 
   recorder.on('state', (state) => broadcast('recording:state', state));
   recorder.on('level', (level) => broadcast('recording:level', level));
@@ -29,9 +179,44 @@ export function registerIpcHandlers(): void {
   recorder.on('interim', (ev) => broadcast('recording:interim', ev));
   recorder.on('stt-status', (ev) => broadcast('recording:stt-status', ev));
 
+  // ── Window & Overlay Controls ──────────────────────────────────────────
+  ipcMain.handle('window:minimize', () => winCtrl.minimizeMainWindow());
+  ipcMain.handle('window:maximize', () => winCtrl.toggleMaximizeMainWindow());
+  ipcMain.handle('window:close', () => winCtrl.closeMainWindow());
+  ipcMain.handle('window:is-maximized', () => winCtrl.isMainMaximized());
+  ipcMain.handle('window:show-main', (_e, openSettings?: boolean) => winCtrl.showMainWindow(!!openSettings));
+  ipcMain.handle('window:minimize-to-overlay', () => winCtrl.minimizeToOverlay());
+
+  ipcMain.handle('overlay:get-state', () => winCtrl.getOverlayState());
+  ipcMain.handle('overlay:show', (_e, expanded?: boolean) => winCtrl.showOverlay(expanded));
+  ipcMain.handle('overlay:hide', () => winCtrl.hideOverlay());
+  ipcMain.handle('overlay:toggle', () => winCtrl.toggleOverlay());
+  ipcMain.handle('overlay:set-expanded', (_e, expanded: boolean) => winCtrl.setOverlayExpanded(expanded));
+  ipcMain.handle('overlay:toggle-expand', () => winCtrl.toggleOverlayExpand());
+
+  ipcMain.handle('theme:system', () => (nativeTheme.shouldUseDarkColors ? 'dark' : 'light'));
+  ipcMain.handle('shortcuts:status', () => winCtrl.getShortcutStatus());
+
+  ipcMain.handle('app:info', () => ({
+    version: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+    userDataPath: app.getPath('userData'),
+  }));
+  ipcMain.handle('app:open-data-dir', async () => {
+    await shell.openPath(app.getPath('userData'));
+    return true;
+  });
+  ipcMain.handle('app:open-external', async (_e, url: string) => {
+    if (typeof url === 'string' && /^https:\/\//i.test(url)) {
+      await shell.openExternal(url);
+      return true;
+    }
+    return false;
+  });
+
   // ── Audio & Permissions ────────────────────────────────────────────────
   ipcMain.handle('audio:list-devices', async () => listAudioDevices());
-
   ipcMain.handle('audio:apple-speech-locales', async () => readAppleSpeechLocales());
 
   ipcMain.handle('audio:permissions', async () => {
@@ -54,6 +239,7 @@ export function registerIpcHandlers(): void {
   ipcMain.handle('recording:start', async (_e, opts?: { title?: string; templateId?: string }) => {
     try {
       const meeting = await recorder.start(opts);
+      broadcast('meetings:updated', meeting.id);
       return { ok: true, meeting };
     } catch (err) {
       return { ok: false, error: redactSecrets(err instanceof Error ? err.message : String(err)) };
@@ -65,6 +251,7 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('recording:stop', async () => {
     const meeting = await recorder.stop();
+    broadcast('meetings:updated', meeting?.id ?? null);
     return { ok: true, meeting };
   });
 
@@ -104,16 +291,39 @@ export function registerIpcHandlers(): void {
     if (input.userNotes?.trim()) {
       db.updateMeeting(meeting.id, { userNotes: input.userNotes.trim() });
     }
-    return db.finishMeeting(meeting.id, lines.length * 5000);
+    const finished = db.finishMeeting(meeting.id, lines.length * 5000);
+    broadcast('meetings:updated', meeting.id);
+    return finished;
   });
 
   ipcMain.handle(
     'meetings:update',
-    (_e, id: string, patch: { title?: string; userNotes?: string; templateId?: string }) =>
-      db.updateMeeting(id, patch),
+    (_e, id: string, patch: { title?: string; userNotes?: string; templateId?: string }) => {
+      const updated = db.updateMeeting(id, patch);
+      if (updated) broadcast('meetings:updated', id);
+      return updated;
+    },
   );
 
-  ipcMain.handle('meetings:delete', (_e, id: string) => db.deleteMeeting(id));
+  ipcMain.handle('meetings:append-note', (_e, params: { meetingId: string; note: string }) => {
+    const meeting = db.getMeeting(params.meetingId);
+    const trimmed = String(params.note || '').trim();
+    if (!meeting || !trimmed) return null;
+    const elapsedSec = Math.max(0, Math.floor((Date.now() - meeting.startedAt) / 1000));
+    const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+    const ss = String(elapsedSec % 60).padStart(2, '0');
+    const line = `[${mm}:${ss}] ${trimmed}`;
+    const combined = meeting.userNotes?.trim() ? `${meeting.userNotes.trim()}\n${line}` : line;
+    const updated = db.updateMeeting(meeting.id, { userNotes: combined });
+    if (updated) broadcast('meetings:updated', meeting.id);
+    return updated;
+  });
+
+  ipcMain.handle('meetings:delete', (_e, id: string) => {
+    const ok = db.deleteMeeting(id);
+    if (ok) broadcast('meetings:updated', null);
+    return ok;
+  });
 
   // ── Summarization & Templates ──────────────────────────────────────────
   ipcMain.handle('summary:templates', () => listNoteTemplates());
@@ -128,6 +338,7 @@ export function registerIpcHandlers(): void {
         meeting,
         segments,
         templateId: params.templateId,
+        summaryLanguage: settings.summaryLanguage,
         llmClient: llm,
         userDictionary: settings.userDictionary,
         onProgress: (ev) => broadcast('summary:progress', ev),
@@ -142,6 +353,7 @@ export function registerIpcHandlers(): void {
         model: output.model,
         provider: output.provider,
       });
+      broadcast('meetings:updated', meeting.id);
       return { ok: true, summary: saved, meeting: db.getMeeting(meeting.id) };
     } catch (err) {
       const message = redactSecrets(err instanceof Error ? err.message : String(err));
@@ -164,7 +376,7 @@ export function registerIpcHandlers(): void {
       const segments = db.getSegments(meeting.id);
       const summaries = db.getSummaries(meeting.id);
       return exportMeetingToFile({
-        parentWindow: BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null,
+        parentWindow: winCtrl.getMainWindow() ?? BrowserWindow.getFocusedWindow() ?? null,
         meeting,
         segments,
         summary: summaries[0] ?? null,
@@ -187,11 +399,13 @@ export function registerIpcHandlers(): void {
     return true;
   });
 
-  // ── Settings, LLM Probe & Encrypted Credentials ────────────────────────
+  // ── Settings, STT/LLM Probe & Encrypted Credentials ────────────────────
   ipcMain.handle('settings:get', () => SettingsStore.getInstance().getAll());
-  ipcMain.handle('settings:update', (_e, patch: Partial<AppSettings>) =>
-    SettingsStore.getInstance().update(patch),
-  );
+  ipcMain.handle('settings:update', (_e, patch: Partial<AppSettings>) => {
+    const updated = SettingsStore.getInstance().update(patch);
+    winCtrl.onSettingsUpdated(updated);
+    return updated;
+  });
 
   ipcMain.handle('credentials:status', () => ({
     keyringAvailable: CredentialsStore.getInstance().isOsKeyringAvailable(),
@@ -211,4 +425,5 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle('llm:test', () => llm.testConnection());
   ipcMain.handle('llm:ollama-models', (_e, baseUrl?: string) => llm.listOllamaModels(baseUrl));
+  ipcMain.handle('stt:test', () => testSttConnection());
 }

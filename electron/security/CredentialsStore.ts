@@ -11,7 +11,8 @@ export type CredentialKey =
   | 'deepgramApiKey'
   | 'groqSttApiKey'
   | 'qwenAsrApiKey'
-  | 'openaiSttApiKey';
+  | 'openaiSttApiKey'
+  | 'customSttApiKey';
 
 export type StoredCredentials = Partial<Record<CredentialKey, string>>;
 
@@ -26,6 +27,7 @@ const ALL_KEYS: readonly CredentialKey[] = [
   'groqSttApiKey',
   'qwenAsrApiKey',
   'openaiSttApiKey',
+  'customSttApiKey',
 ];
 
 const FALLBACK_MAGIC = Buffer.from('MNK1', 'ascii');

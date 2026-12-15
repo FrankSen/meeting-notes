@@ -31,8 +31,11 @@ export interface GeneratedSummaryOutput {
 export interface TemplateSummaryInfo {
   id: string;
   name: string;
+  nameEn: string;
   group: string;
+  groupEn: string;
   description: string;
+  sections: string[];
 }
 
 export function listNoteTemplates(): TemplateSummaryInfo[] {
@@ -40,28 +43,50 @@ export function listNoteTemplates(): TemplateSummaryInfo[] {
     {
       id: 'auto',
       name: '自动结构（推荐）',
-      group: 'Popular',
-      description: '根据会议内容自动提炼主题分段、关键决策与待办事项',
+      nameEn: 'Auto Structure (Recommended)',
+      group: '常用',
+      groupEn: 'Popular',
+      description: '根据会议内容自动提炼中文主题分段、关键决策、待办事项与风险提示',
+      sections: ['会议总览', '核心议题分段', '关键决策', '待办事项', '待确认问题', '风险与阻塞'],
     },
     ...NOTE_TEMPLATES.map((t: NoteTemplate) => ({
       id: t.id,
       name: t.name,
+      nameEn: t.nameEn,
       group: t.group,
+      groupEn: t.groupEn,
       description: t.context,
+      sections: t.sections.map((s) => s.title),
     })),
   ];
+}
+
+function buildLanguageInstruction(summaryLanguage?: string): string {
+  const lang = (summaryLanguage || 'zh-CN').trim();
+  if (lang === 'en') {
+    return 'OUTPUT LANGUAGE REQUIREMENT: Write all generated titles, overview, section headings, bullet points, decisions, action items, open questions, and risks in clear, natural English.';
+  }
+  if (lang === 'auto') {
+    return '输出语言要求：默认跟随会议转录的主要语言输出；若会议以中文为主或包含中英夹杂，请统一使用简洁、专业、自然的简体中文表述（专有名词、产品名、技术术语可保留原文）。';
+  }
+  if (lang === 'ja') {
+    return '出力言語の指定：タイトル、概要、各セクションの要点、決定事項、アクションアイテムはすべて自然な日本語で記述してください。';
+  }
+  return '输出语言要求：请将所有输出的会议标题、会议总览、各章节标题与要点、关键决策、待办事项、待确认问题及风险提示统一使用简洁、专业、自然的简体中文表述（专有名词、人名、技术术语可保留原文）。';
 }
 
 export async function runMeetingSummaryPipeline(params: {
   meeting: MeetingRecord;
   segments: TranscriptSegmentRecord[];
   templateId?: string;
+  summaryLanguage?: string;
   llmClient: LLMClient;
   userDictionary?: string[];
   onProgress?: (ev: SummaryProgressEvent) => void;
 }): Promise<GeneratedSummaryOutput> {
   const startedAt = Date.now();
   const templateId = params.templateId || params.meeting.templateId || 'auto';
+  const summaryLanguage = params.summaryLanguage || 'zh-CN';
   const emit = (status: SummaryStatus, detail: string, progress: number) => {
     params.onProgress?.({ meetingId: params.meeting.id, status, detail, progress });
   };
@@ -96,6 +121,11 @@ export async function runMeetingSummaryPipeline(params: {
     ? tpl.sections.map((s) => ({ title: s.title, instructions: s.description }))
     : [];
 
+  const langRule = buildLanguageInstruction(summaryLanguage);
+  const modeContextBlock = tpl
+    ? `会议纪要模板：${tpl.name}\n会议背景：${tpl.context}\n请优先使用模板定义的中文小节标题输出，未提及的章节直接省略。\n\n${langRule}`
+    : langRule;
+
   const notesContext: NotesPromptContext | null =
     params.meeting.userNotes.trim() || (params.userDictionary && params.userDictionary.length > 0)
       ? {
@@ -120,6 +150,7 @@ export async function runMeetingSummaryPipeline(params: {
       totalChunks: chunks.length,
       modeTemplateType: tpl?.id ?? 'general',
       modeNoteSections: modeNoteSections.length ? modeNoteSections : undefined,
+      modeContextBlock,
       notesContext,
       meetingTotalChars: normalized.totalChars,
     });
@@ -167,6 +198,7 @@ export async function runMeetingSummaryPipeline(params: {
       topics: reduced.topics,
       totalTokensEstimate: normalized.totalTokensEstimate,
       notesContext,
+      outputLanguageRule: langRule,
     });
     if (polishedOverview.overview) {
       reduced.overview = polishedOverview.overview;
@@ -181,7 +213,7 @@ export async function runMeetingSummaryPipeline(params: {
   reduced.generation.completedAt = new Date().toISOString();
   reduced.generation.durationMs = Date.now() - startedAt;
 
-  const markdown = renderSummaryMarkdown(reduced, params.meeting);
+  const markdown = renderSummaryMarkdown(reduced, params.meeting, summaryLanguage);
   emit('completed', '会议总结已生成', 100);
 
   return {
@@ -195,7 +227,20 @@ export async function runMeetingSummaryPipeline(params: {
   };
 }
 
-export function renderSummaryMarkdown(summary: MeetingSummaryV3, meeting: MeetingRecord): string {
+function severityLabel(severity: string, isEn: boolean): string {
+  const s = severity.toLowerCase();
+  if (isEn) return s.toUpperCase();
+  if (s === 'high') return '高风险';
+  if (s === 'low') return '低风险';
+  return '中风险';
+}
+
+export function renderSummaryMarkdown(
+  summary: MeetingSummaryV3,
+  meeting: MeetingRecord,
+  summaryLanguage = 'zh-CN',
+): string {
+  const isEn = summaryLanguage === 'en';
   const lines: string[] = [];
   const title = summary.title?.trim() || meeting.title;
   const dateStr = new Date(meeting.startedAt).toLocaleString();
@@ -203,16 +248,16 @@ export function renderSummaryMarkdown(summary: MeetingSummaryV3, meeting: Meetin
 
   lines.push(`# ${title}`);
   lines.push('');
-  lines.push(`> 时间：${dateStr} · 时长：约 ${mins} 分钟`);
+  lines.push(isEn ? `> Time: ${dateStr} · Duration: ~${mins} min` : `> 会议时间：${dateStr} · 时长：约 ${mins} 分钟`);
   lines.push('');
 
   if (summary.overview?.trim()) {
-    lines.push('## 会议总览');
+    lines.push(isEn ? '## Overview' : '## 会议总览');
     lines.push('');
     lines.push(summary.overview.trim());
     lines.push('');
   } else if (summary.tldr?.length) {
-    lines.push('## 核心摘要');
+    lines.push(isEn ? '## Key Takeaways' : '## 核心摘要');
     lines.push('');
     for (const s of summary.tldr) lines.push(`- ${s}`);
     lines.push('');
@@ -231,22 +276,22 @@ export function renderSummaryMarkdown(summary: MeetingSummaryV3, meeting: Meetin
   }
 
   if (summary.decisions?.length) {
-    lines.push('## 关键决策');
+    lines.push(isEn ? '## Key Decisions' : '## 关键决策');
     lines.push('');
     for (const d of summary.decisions) {
-      const owner = d.owner ? `（负责人：${d.owner}）` : '';
+      const owner = d.owner ? (isEn ? ` (Owner: ${d.owner})` : `（负责人：${d.owner}）`) : '';
       lines.push(`- ${d.text}${owner}`);
     }
     lines.push('');
   }
 
   if (summary.actionItems?.length) {
-    lines.push('## 待办事项 (Action Items)');
+    lines.push(isEn ? '## Action Items' : '## 待办事项');
     lines.push('');
     for (const a of summary.actionItems) {
       const meta: string[] = [];
-      if (a.owner) meta.push(`负责人: ${a.owner}`);
-      if (a.deadline) meta.push(`截止: ${a.deadline}`);
+      if (a.owner) meta.push(isEn ? `Owner: ${a.owner}` : `负责人：${a.owner}`);
+      if (a.deadline) meta.push(isEn ? `Due: ${a.deadline}` : `截止：${a.deadline}`);
       const suffix = meta.length ? ` *(${meta.join(' · ')})*` : '';
       const box = a.status === 'done' ? '[x]' : '[ ]';
       lines.push(`- ${box} ${a.text}${suffix}`);
@@ -255,26 +300,26 @@ export function renderSummaryMarkdown(summary: MeetingSummaryV3, meeting: Meetin
   }
 
   if (summary.openQuestions?.length) {
-    lines.push('## 待确认问题');
+    lines.push(isEn ? '## Open Questions' : '## 待确认问题');
     lines.push('');
     for (const q of summary.openQuestions) {
-      const owner = q.owner ? `（${q.owner}）` : '';
+      const owner = q.owner ? (isEn ? ` (${q.owner})` : `（${q.owner}）`) : '';
       lines.push(`- ${q.text}${owner}`);
     }
     lines.push('');
   }
 
   if (summary.risks?.length) {
-    lines.push('## 风险与阻塞');
+    lines.push(isEn ? '## Risks & Blockers' : '## 风险与阻塞');
     lines.push('');
     for (const r of summary.risks) {
-      lines.push(`- **[${r.severity.toUpperCase()}]** ${r.text}`);
+      lines.push(`- **[${severityLabel(r.severity, isEn)}]** ${r.text}`);
     }
     lines.push('');
   }
 
   if (meeting.userNotes?.trim()) {
-    lines.push('## 个人笔记');
+    lines.push(isEn ? '## Personal Notes' : '## 个人笔记与批注');
     lines.push('');
     lines.push(meeting.userNotes.trim());
     lines.push('');

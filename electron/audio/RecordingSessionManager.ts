@@ -9,6 +9,7 @@ import {
   type SttProvider,
   type SttTranscriptEvent,
 } from './CloudSttProviders';
+import { resolveSttEndpoint } from './sttEndpoints';
 import { MicEchoGuard } from './echoGuard';
 import { CredentialsStore } from '../security/CredentialsStore';
 import { SettingsStore, type AppSettings } from '../security/SettingsStore';
@@ -169,8 +170,17 @@ export class RecordingSessionManager extends EventEmitter {
     switch (settings.sttProvider) {
       case 'apple-speech':
         return;
+      case 'custom-http': {
+        const endpoint = resolveSttEndpoint(settings, 'custom-http');
+        if (!endpoint) {
+          throw new Error('请先在设置中填写自定义语音识别（FunASR / Whisper 兼容）请求地址。');
+        }
+        return;
+      }
       case 'openai-whisper': {
-        const hasCustomBase = Boolean(settings.openaiSttBaseUrl?.trim());
+        const hasCustomBase = Boolean(
+          settings.sttCustomUrls?.['openai-whisper']?.trim() || settings.openaiSttBaseUrl?.trim(),
+        );
         const key = creds.get('openaiSttApiKey') || creds.get('openaiApiKey');
         if (!hasCustomBase && !key) {
           throw new Error('请先在设置中配置 OpenAI API Key（或填入自托管 Whisper 地址）。');
@@ -209,24 +219,29 @@ export class RecordingSessionManager extends EventEmitter {
         stt.setLanguage(settings.sttLanguage);
         return stt;
       }
+      case 'custom-http': {
+        const endpoint = resolveSttEndpoint(settings, 'custom-http');
+        return new WhisperRestSTT({
+          endpoint,
+          apiKey: creds.get('customSttApiKey') || undefined,
+          model: settings.customSttModel?.trim() || 'funasr-offline',
+          language: settings.sttLanguage,
+          omitOptionalFields: true,
+        });
+      }
       case 'openai-whisper': {
-        const base = (settings.openaiSttBaseUrl || 'https://api.openai.com').replace(/\/+$/, '');
-        const endpoint = base.endsWith('/audio/transcriptions')
-          ? base
-          : base.endsWith('/v1')
-            ? `${base}/audio/transcriptions`
-            : `${base}/v1/audio/transcriptions`;
+        const endpoint = resolveSttEndpoint(settings, 'openai-whisper');
         return new WhisperRestSTT({
           endpoint,
           apiKey: creds.get('openaiSttApiKey') || creds.get('openaiApiKey'),
-          model: 'whisper-1',
+          model: settings.openaiSttModel?.trim() || 'whisper-1',
           language: settings.sttLanguage,
           prompt,
         });
       }
       case 'groq-whisper':
         return new WhisperRestSTT({
-          endpoint: 'https://api.groq.com/openai/v1/audio/transcriptions',
+          endpoint: resolveSttEndpoint(settings, 'groq-whisper'),
           apiKey: creds.get('groqSttApiKey')!,
           model: settings.groqSttModel || 'whisper-large-v3-turbo',
           language: settings.sttLanguage,
@@ -237,16 +252,19 @@ export class RecordingSessionManager extends EventEmitter {
           apiKey: creds.get('deepgramApiKey')!,
           model: settings.deepgramModel || 'nova-3',
           language: settings.sttLanguage,
+          endpoint: resolveSttEndpoint(settings, 'deepgram'),
         });
       case 'openai-realtime':
         return new OpenAIRealtimeSTT({
           apiKey: (creds.get('openaiSttApiKey') || creds.get('openaiApiKey'))!,
           language: settings.sttLanguage,
+          endpoint: resolveSttEndpoint(settings, 'openai-realtime'),
         });
       case 'qwen-realtime':
         return new QwenRealtimeSTT({
           apiKey: creds.get('qwenAsrApiKey')!,
           language: settings.sttLanguage,
+          endpoint: resolveSttEndpoint(settings, 'qwen-realtime'),
         });
     }
   }

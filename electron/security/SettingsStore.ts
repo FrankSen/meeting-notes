@@ -4,6 +4,7 @@ import path from 'node:path';
 
 export type SttProviderType =
   | 'apple-speech'
+  | 'custom-http'
   | 'openai-whisper'
   | 'openai-realtime'
   | 'groq-whisper'
@@ -17,7 +18,40 @@ export type LlmProviderType =
   | 'anthropic'
   | 'gemini';
 
+export type UiLanguage = 'zh' | 'en';
+export type ThemePreference = 'light' | 'dark' | 'system';
+export type CloseBehavior = 'tray' | 'quit';
+export type OverlayStyle = 'default' | 'liquid-glass' | 'modern';
+
+export interface ShortcutConfig {
+  toggleOverlay: string;
+  toggleOverlayExpand: string;
+  toggleRecording: string;
+  toggleMainWindow: string;
+}
+
+export interface OverlayPosition {
+  x: number;
+  y: number;
+}
+
 export interface AppSettings {
+  // General & Appearance
+  uiLanguage: UiLanguage;
+  theme: ThemePreference;
+  closeBehavior: CloseBehavior;
+
+  // Floating Overlay
+  overlayStyle: OverlayStyle;
+  overlayOpacity: number;
+  overlayAlwaysOnTop: boolean;
+  overlayAutoShowOnRecord: boolean;
+  overlayMinimizeMainOnRecord: boolean;
+  overlayPosition: OverlayPosition | null;
+
+  // Global Shortcuts
+  shortcuts: ShortcutConfig;
+
   // Audio devices
   inputDeviceId: string | null;
   outputDeviceId: string | null;
@@ -28,7 +62,11 @@ export interface AppSettings {
   // Speech-to-Text
   sttProvider: SttProviderType;
   sttLanguage: string;
+  sttCustomUrls: Partial<Record<SttProviderType, string>>;
+  customSttUrl: string;
+  customSttModel: string;
   openaiSttBaseUrl: string;
+  openaiSttModel: string;
   groqSttModel: string;
   deepgramModel: string;
   userDictionary: string[];
@@ -42,11 +80,31 @@ export interface AppSettings {
   openaiCompatModel: string;
   anthropicModel: string;
   geminiModel: string;
-  summaryLanguage: string; // 'auto' | 'zh-CN' | 'en' | ...
+  summaryLanguage: string; // 'zh-CN' | 'auto' | 'en' | ...
   defaultTemplateId: string;
 }
 
+export const DEFAULT_SHORTCUTS: ShortcutConfig = {
+  toggleOverlay: 'CommandOrControl+\\',
+  toggleOverlayExpand: 'CommandOrControl+Shift+O',
+  toggleRecording: 'CommandOrControl+Shift+R',
+  toggleMainWindow: 'CommandOrControl+Shift+M',
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
+  uiLanguage: 'zh',
+  theme: 'light',
+  closeBehavior: 'tray',
+
+  overlayStyle: 'default',
+  overlayOpacity: 0.88,
+  overlayAlwaysOnTop: true,
+  overlayAutoShowOnRecord: true,
+  overlayMinimizeMainOnRecord: false,
+  overlayPosition: null,
+
+  shortcuts: { ...DEFAULT_SHORTCUTS },
+
   inputDeviceId: null,
   outputDeviceId: null,
   captureSystemAudio: true,
@@ -55,7 +113,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
   sttProvider: process.platform === 'darwin' ? 'apple-speech' : 'openai-whisper',
   sttLanguage: 'auto',
+  sttCustomUrls: {},
+  customSttUrl: '',
+  customSttModel: 'funasr-offline',
   openaiSttBaseUrl: '',
+  openaiSttModel: 'whisper-1',
   groqSttModel: 'whisper-large-v3-turbo',
   deepgramModel: 'nova-3',
   userDictionary: [],
@@ -68,7 +130,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   openaiCompatModel: 'deepseek-chat',
   anthropicModel: 'claude-sonnet-4-20250514',
   geminiModel: 'gemini-2.5-flash',
-  summaryLanguage: 'auto',
+  summaryLanguage: 'zh-CN',
   defaultTemplateId: 'auto',
 };
 
@@ -78,7 +140,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
  */
 export class SettingsStore {
   private static instance: SettingsStore | null = null;
-  private data: AppSettings = { ...DEFAULT_SETTINGS };
+  private data: AppSettings = {
+    ...DEFAULT_SETTINGS,
+    shortcuts: { ...DEFAULT_SHORTCUTS },
+  };
   private loaded = false;
 
   public static getInstance(): SettingsStore {
@@ -99,7 +164,23 @@ export class SettingsStore {
       if (fs.existsSync(this.filePath)) {
         const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
         if (parsed && typeof parsed === 'object') {
-          this.data = { ...DEFAULT_SETTINGS, ...parsed };
+          this.data = {
+            ...DEFAULT_SETTINGS,
+            ...parsed,
+            shortcuts: {
+              ...DEFAULT_SHORTCUTS,
+              ...(parsed.shortcuts && typeof parsed.shortcuts === 'object' ? parsed.shortcuts : {}),
+            },
+            sttCustomUrls: {
+              ...(parsed.sttCustomUrls && typeof parsed.sttCustomUrls === 'object' ? parsed.sttCustomUrls : {}),
+            },
+            userDictionary: Array.isArray(parsed.userDictionary) ? parsed.userDictionary : [],
+          };
+          if (typeof this.data.overlayOpacity !== 'number' || Number.isNaN(this.data.overlayOpacity)) {
+            this.data.overlayOpacity = DEFAULT_SETTINGS.overlayOpacity;
+          } else {
+            this.data.overlayOpacity = Math.min(1, Math.max(0.35, this.data.overlayOpacity));
+          }
         }
       }
     } catch (err) {
@@ -109,15 +190,38 @@ export class SettingsStore {
 
   public getAll(): AppSettings {
     this.init();
-    return { ...this.data, userDictionary: [...this.data.userDictionary] };
+    return {
+      ...this.data,
+      shortcuts: { ...this.data.shortcuts },
+      sttCustomUrls: { ...(this.data.sttCustomUrls || {}) },
+      userDictionary: [...this.data.userDictionary],
+      overlayPosition: this.data.overlayPosition ? { ...this.data.overlayPosition } : null,
+    };
   }
 
   public update(patch: Partial<AppSettings>): AppSettings {
     this.init();
-    // Strip any accidental key-like properties so secrets never land in settings.json
     const clean: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(patch)) {
       if (/(apikey|secret|token|password)/i.test(k)) continue;
+      if (k === 'shortcuts' && v && typeof v === 'object') {
+        clean.shortcuts = {
+          ...this.data.shortcuts,
+          ...(v as Partial<ShortcutConfig>),
+        };
+        continue;
+      }
+      if (k === 'sttCustomUrls' && v && typeof v === 'object') {
+        clean.sttCustomUrls = {
+          ...(this.data.sttCustomUrls || {}),
+          ...(v as Partial<Record<SttProviderType, string>>),
+        };
+        continue;
+      }
+      if (k === 'overlayOpacity' && typeof v === 'number' && !Number.isNaN(v)) {
+        clean.overlayOpacity = Math.min(1, Math.max(0.35, v));
+        continue;
+      }
       if (k in DEFAULT_SETTINGS) clean[k] = v;
     }
     this.data = { ...this.data, ...(clean as Partial<AppSettings>) };

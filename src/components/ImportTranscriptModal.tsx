@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, FileText } from 'lucide-react';
 import type { MeetingRecord } from '../types';
+import { useI18n } from '../i18n';
 
 interface Props {
   open: boolean;
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export const ImportTranscriptModal: React.FC<Props> = ({ open, onClose, onCreated }) => {
+  const { t } = useI18n();
   const [title, setTitle] = useState('');
   const [rawTranscript, setRawTranscript] = useState('');
   const [userNotes, setUserNotes] = useState('');
@@ -36,63 +38,79 @@ export const ImportTranscriptModal: React.FC<Props> = ({ open, onClose, onCreate
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="w-full max-w-xl rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
-          <div className="flex items-center gap-2 text-white font-semibold text-sm">
-            <FileText className="w-4 h-4 text-indigo-400" /> 导入已有会议转录并生成总结
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+      <div
+        className="w-full max-w-xl rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] overflow-hidden"
+        style={{ boxShadow: 'var(--shadow-modal)' }}
+      >
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
+          <div className="flex items-center gap-2 text-[var(--text-primary)] font-semibold text-sm">
+            <FileText className="w-4 h-4 text-[var(--accent-primary)]" />
+            {t('import.title')}
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-row-hover)] transition-colors"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="p-5 space-y-4">
+          <p className="text-xs text-[var(--text-secondary)]">{t('import.desc')}</p>
+
           <div>
-            <label className="block text-xs text-slate-400 mb-1">会议标题（可选）</label>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+              {t('import.meetingTitle')}
+            </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="例如：Q4 产品架构评审"
-              className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-slate-100"
+              placeholder={t('import.meetingTitlePlaceholder')}
+              className="w-full rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-primary)]"
             />
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">
-              转录文本（每行一条，支持「我: ...」「对方: ...」或纯文本）
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+              {t('import.transcriptLabel')}
             </label>
             <textarea
-              rows={9}
+              rows={8}
               value={rawTranscript}
               onChange={(e) => setRawTranscript(e.target.value)}
-              placeholder="我: 今天主要确认下周发布计划和数据库迁移风险。&#10;对方: 好的，接口联调周三前可以完成，但需要后端先提供测试环境。"
-              className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-100 font-mono"
+              placeholder={t('import.transcriptPlaceholder')}
+              className="w-full rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] px-3.5 py-2.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] font-mono focus:outline-none focus:border-[var(--accent-primary)]"
             />
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">个人笔记（可选）</label>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+              {t('import.notesLabel')}
+            </label>
             <textarea
               rows={2}
               value={userNotes}
               onChange={(e) => setUserNotes(e.target.value)}
-              placeholder="重点关注上线时间与负责人"
-              className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-100"
+              placeholder={t('import.notesPlaceholder')}
+              className="w-full rounded-xl bg-[var(--bg-input)] border border-[var(--border-subtle)] px-3.5 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)] focus:outline-none focus:border-[var(--accent-primary)]"
             />
           </div>
 
           <div className="flex justify-end gap-2 pt-1">
-            <button onClick={onClose} className="px-4 py-2 rounded-lg text-xs text-slate-300 hover:bg-slate-800">
-              取消
+            <button
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-row-hover)] transition-colors"
+            >
+              {t('import.cancel')}
             </button>
             <button
               disabled={saving || !rawTranscript.trim()}
               onClick={() => void handleSubmit()}
-              className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-xs font-medium text-white"
+              className="px-4 py-2 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] disabled:opacity-40 text-xs font-medium text-[var(--on-accent)] transition-colors"
             >
-              {saving ? '保存中...' : '创建会议'}
+              {saving ? t('import.creating') : t('import.confirm')}
             </button>
           </div>
         </div>
