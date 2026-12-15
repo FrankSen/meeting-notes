@@ -53,7 +53,29 @@
 
 ---
 
-## 四、版本号规则与统一更新机制
+## 四、分支管理与 Commit 规范（轻量级 GitHub Flow）
+
+### 1. 长期分支（仅保留 2 个）
+- **`main`（受保护主干）**：始终保持可构建、通过 `audit:privacy`、随时可打包的稳定状态。已开启 GitHub 分支保护（禁止 `force-push` 与删除分支）；日常新功能与实验性改造**不得直接在 `main` 上开发**。
+- **`gh-pages`（官网产物专用分支）**：由 `npm run website:deploy` 自动生成并覆盖，**严禁人工在其上编写代码或合回 `main`**。
+
+### 2. 短期开发分支（按前缀命名，合并即删）
+所有开发、修复与文档改造统一从最新 `main` 切出短期分支，格式 `<type>/<kebab-case-topic>`：
+- `feat/<主题>`：新功能开发（如 `feat/local-whisper`、`feat/speaker-labels`）
+- `fix/<主题>`：缺陷修复（如 `fix/win-audio-loopback`、`fix/overlay-bounds`）
+- `docs/<主题>`：README、配置文档、官网内容与工程规范更新（如 `docs/funasr-guide`）
+- `chore/<主题>`：构建脚本、依赖升级、工具链维护（如 `chore/upgrade-electron`）
+- `hotfix/v<版本>-<主题>`：线上紧急修复（从对应 `vX.Y.Z` Tag 切出，修复后合并回 `main` 并发布 `patch` 版）
+
+> **多版本预留**：常规迭代不维护长期 `develop` 分支；未来仅当需要并行维护多个大版本（如 `v1.x` 与 `v2.x`）时，再从对应 Tag 按需切出 `release/v1.x`。
+
+### 3. Commit 信息与合并策略
+- **Conventional Commits 前缀**：统一使用 `feat:` / `fix:` / `docs:` / `style:` / `refactor:` / `chore:`，便于自动提炼中英文 Release Notes。
+- **合并与清理**：特性分支在本地通过 `typecheck`、`build`、`test:summary`、`audit:privacy` 并获负责人确认后，优先使用 **PR / Squash Merge** 合入 `main`，合并后及时删除已合入的本地与远端特性分支，保持 `main` 历史线性整洁。
+
+---
+
+## 五、版本号规则与统一更新机制
 
 ### 1. 语义化版本规则（SemVer：`vMAJOR.MINOR.PATCH`）
 
@@ -84,7 +106,7 @@ npm run version:bump -- sync-sizes
 
 ---
 
-## 五、标准发布检查清单（Release Checklist）
+## 六、标准发布检查清单（Release Checklist）
 
 发布新版本时必须严格按以下顺序执行，**并在第 5 步前获得负责人明确确认**：
 
