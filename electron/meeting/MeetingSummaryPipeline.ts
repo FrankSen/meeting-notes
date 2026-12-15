@@ -75,6 +75,51 @@ function buildLanguageInstruction(summaryLanguage?: string): string {
   return '输出语言要求：请将所有输出的会议标题、会议总览、各章节标题与要点、关键决策、待办事项、待确认问题及风险提示统一使用简洁、专业、自然的简体中文表述（专有名词、人名、技术术语可保留原文）。';
 }
 
+function isGenericDefaultTitle(title?: string | null): boolean {
+  const t = (title || '').trim();
+  if (!t) return true;
+  return (
+    /^会议记录\s+\d{4}-\d{2}-\d{2}/.test(t) ||
+    /^Meeting\s+\d{4}-\d{2}-\d{2}/.test(t) ||
+    t === '导入的会议记录' ||
+    t === 'Meeting Notes'
+  );
+}
+
+export function deriveFallbackMeetingTitle(
+  reduced: Pick<MeetingSummaryV3, 'topics' | 'sections' | 'overview' | 'tldr'>,
+  atoms: ChunkMeetingAtoms[],
+  summaryLanguage = 'zh-CN',
+): string | null {
+  const isEn = summaryLanguage === 'en';
+  const clean = (s: string) =>
+    s
+      .replace(/^["'“”‘’《》【】\[\]]+|["'“”‘’《》【】\[\]]+$/g, '')
+      .replace(/[。！？.!?；;:：，,、]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const topics = (reduced.topics || [])
+    .map(clean)
+    .filter((t) => t.length >= 2 && t.length <= 28);
+  if (topics.length >= 2) {
+    const joined = isEn ? `${topics[0]} & ${topics[1]}` : `${topics[0]}与${topics[1]}`;
+    if (joined.length <= 34) return joined;
+  }
+  if (topics.length >= 1) {
+    return topics[0];
+  }
+
+  const firstBrief = clean(reduced.overview || reduced.tldr?.[0] || atoms[0]?.brief || '');
+  if (firstBrief) {
+    const firstClause = clean(firstBrief.split(/[。！？.!?\n；;]/)[0] || firstBrief);
+    if (firstClause.length >= 4) {
+      return firstClause.length > 28 ? `${firstClause.slice(0, 28).trim()}…` : firstClause;
+    }
+  }
+  return null;
+}
+
 export async function runMeetingSummaryPipeline(params: {
   meeting: MeetingRecord;
   segments: TranscriptSegmentRecord[];
@@ -137,6 +182,7 @@ export async function runMeetingSummaryPipeline(params: {
   const llmInfo = params.llmClient.getActiveInfo();
   const generator = new ChunkSummaryGenerator(params.llmClient);
   const atoms: ChunkMeetingAtoms[] = [];
+  let lastChunkError: string | null = null;
 
   for (let i = 0; i < chunks.length; i++) {
     const pct = 15 + Math.round(((i + 0.5) / Math.max(chunks.length, 1)) * 55);
@@ -154,12 +200,18 @@ export async function runMeetingSummaryPipeline(params: {
       notesContext,
       meetingTotalChars: normalized.totalChars,
     });
-    if (atom) atoms.push(atom);
+    if (atom) {
+      atoms.push(atom);
+    } else {
+      const err = generator.getLastError();
+      if (err) lastChunkError = err;
+    }
   }
 
   if (atoms.length === 0) {
+    const detail = lastChunkError ? `（原因：${lastChunkError}）` : '';
     throw new Error(
-      `模型 (${llmInfo.provider}/${llmInfo.model}) 未返回有效的结构化总结，请检查模型连接或尝试切换更强的模型。`,
+      `模型 (${llmInfo.provider}/${llmInfo.model}) 未返回有效的结构化总结${detail}。请检查模型连接、接口参数或尝试切换模型。`,
     );
   }
 
@@ -208,6 +260,13 @@ export async function runMeetingSummaryPipeline(params: {
     }
   } catch (err) {
     console.warn('[MeetingSummaryPipeline] Polish skipped (using deterministic overview):', (err as Error)?.message);
+  }
+
+  if (isGenericDefaultTitle(reduced.title)) {
+    const fallbackTitle = deriveFallbackMeetingTitle(reduced, atoms, summaryLanguage);
+    if (fallbackTitle) {
+      reduced.title = fallbackTitle;
+    }
   }
 
   reduced.generation.completedAt = new Date().toISOString();

@@ -6,10 +6,23 @@ import { sectionGuidance as guidanceForSection } from './sectionInstructions';
 import { anchorAtomTimes, chunkElapsedRange } from './evidenceTimes';
 import { chunkDensityTarget, headingBudgetForTranscript, renderNotesPromptContext, userNoteHeadings, type NotesPromptContext } from './meetingNotesContext';
 
+const MISSING_TRANSCRIPT_REFUSAL_RE =
+  /(未提供.{0,12}(会议)?(原文|转录|转写|内容|记录)|没有提供.{0,12}(会议)?(原文|转录|转写|内容|记录)|缺少.{0,12}(会议)?(原文|转录|转写)|无法确认讨论内容|no\s+(meeting\s+)?transcript\s+(was\s+)?provided|transcript\s+(is|was)\s+(missing|empty|not\s+provided))/i;
+
+export function isMissingTranscriptRefusal(text: string | undefined | null): boolean {
+  const s = (text || '').trim();
+  return Boolean(s && MISSING_TRANSCRIPT_REFUSAL_RE.test(s));
+}
+
 export class ChunkSummaryGenerator {
   private readonly validator = new MeetingSummarySchemaValidator();
+  private lastError: string | null = null;
 
   constructor(private readonly llmHelper: LLMHelper) {}
+
+  public getLastError(): string | null {
+    return this.lastError;
+  }
 
   async generateAtoms(params: {
     chunk: TranscriptChunk;
@@ -20,20 +33,19 @@ export class ChunkSummaryGenerator {
     notesContext?: NotesPromptContext | null;
     meetingTotalChars?: number;
   }): Promise<ChunkMeetingAtoms | null> {
+    this.lastError = null;
     const { systemPrompt, jsonShapeHint } = buildChunkPrompt(params);
 
     // Route through the bulletproof structured-generation ladder: extract → validate →
-    // repair-once → (no fallback — a null chunk is dropped and others still reduce).
+    // retry/repair-once → (no fallback — a null chunk is dropped and others still reduce).
     const result = await generateStructured<ChunkMeetingAtoms>({
       schemaName: 'ChunkMeetingAtoms',
       systemPrompt,
       jsonShapeHint,
       userContent: params.chunk.text,
       llmHelper: this.llmHelper,
-      // Chunk extraction is a dense structured extraction, not a chat completion: route it
-      // to the gateway's benchmarked extraction path and give it a budget that a dense
-      // answer can actually fit inside. The previous 10s/8s caps selected for sparse output.
-      callOpts: { purpose: 'extraction', timeoutMs: 60000 },
+      // Give dense structured extraction and reasoning/gateway models sufficient time budget.
+      callOpts: { purpose: 'extraction', timeoutMs: 120000 },
       validate: (raw) => {
         const atoms = this.validator.validateAndRepairAtoms(raw, params.chunk.chunkIndex, {
           allowedSectionTitles: (params.modeNoteSections || []).map(s => s.title),
@@ -44,23 +56,33 @@ export class ChunkSummaryGenerator {
       },
     });
 
-    if (!result.ok || !result.data) return null;
+    if (!result.ok || !result.data) {
+      this.lastError = result.errors[0] || 'atoms failed validation';
+      return null;
+    }
     // Only a chunk that actually contains chat lines can cite the assistant.
     // The model cites times as seconds-into-the-meeting labels; everything
     // downstream works in clock time (see evidenceTimes.ts).
     const anchored = anchorAtomTimes(result.data, params.chunk);
     const atoms = chunkHasChatLines(params.chunk) ? dropAssistantSourcedAtoms(anchored) : anchored;
-    // Treat a content-less atoms object (parseable but empty) as a dropped chunk so the
-    // assembler's dropped-chunk accounting and coverage warnings stay accurate.
-    const isEmpty = !atoms.brief
-      && atoms.decisions.length === 0
-      && atoms.actionItems.length === 0
-      && (atoms.deadlines?.length ?? 0) === 0
-      && atoms.openQuestions.length === 0
-      && atoms.risks.length === 0
-      && atoms.topics.length === 0
-      && Object.keys(atoms.modeSpecificFindings || {}).length === 0;
-    if (isEmpty) return null;
+    // Treat a content-less atoms object (parseable but empty, or only a "no transcript provided"
+    // refusal message with no extracted findings) as a failed/dropped chunk instead of saving a
+    // bogus summary to the UI.
+    const hasStructuredSubstance =
+      atoms.decisions.length > 0
+      || atoms.actionItems.length > 0
+      || (atoms.deadlines?.length ?? 0) > 0
+      || atoms.openQuestions.length > 0
+      || atoms.risks.length > 0
+      || atoms.topics.length > 0
+      || Object.keys(atoms.modeSpecificFindings || {}).length > 0;
+
+    if (!hasStructuredSubstance && (!atoms.brief || isMissingTranscriptRefusal(atoms.brief))) {
+      if (isMissingTranscriptRefusal(atoms.brief)) {
+        this.lastError = '模型返回了“未提供会议原文”的无效空响应，请点击重新生成或切换模型。';
+      }
+      return null;
+    }
     return {
       ...atoms,
       chunkIndex: params.chunk.chunkIndex,

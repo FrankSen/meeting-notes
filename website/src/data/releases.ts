@@ -26,50 +26,50 @@ export interface ReleaseInfo {
 }
 
 export const FALLBACK_RELEASE: ReleaseInfo = {
-  tag: 'v1.1.1',
+  tag: 'v1.1.2',
   publishedAt: '2026-12-15',
-  releaseUrl: `${GITHUB_RELEASES_URL}/tag/v1.1.1`,
+  releaseUrl: `${GITHUB_RELEASES_URL}/tag/v1.1.2`,
   macArm64: {
-    name: 'MeetingNotes-1.1.1-arm64.dmg',
-    url: `${GITHUB_RELEASES_URL}/download/v1.1.1/MeetingNotes-1.1.1-arm64.dmg`,
-    sizeBytes: 136218213,
+    name: 'MeetingNotes-1.1.2-arm64.dmg',
+    url: `${GITHUB_RELEASES_URL}/download/v1.1.2/MeetingNotes-1.1.2-arm64.dmg`,
+    sizeBytes: 136222648,
   },
   winInstaller: {
-    name: 'MeetingNotes-Setup-1.1.1-win-x64.exe',
-    url: `${GITHUB_RELEASES_URL}/download/v1.1.1/MeetingNotes-Setup-1.1.1-win-x64.exe`,
-    sizeBytes: 113808017,
+    name: 'MeetingNotes-Setup-1.1.2-win-x64.exe',
+    url: `${GITHUB_RELEASES_URL}/download/v1.1.2/MeetingNotes-Setup-1.1.2-win-x64.exe`,
+    sizeBytes: 113810763,
   },
   winPortable: {
-    name: 'MeetingNotes-1.1.1-win-x64.zip',
-    url: `${GITHUB_RELEASES_URL}/download/v1.1.1/MeetingNotes-1.1.1-win-x64.zip`,
-    sizeBytes: 146998689,
+    name: 'MeetingNotes-1.1.2-win-x64.zip',
+    url: `${GITHUB_RELEASES_URL}/download/v1.1.2/MeetingNotes-1.1.2-win-x64.zip`,
+    sizeBytes: 147002416,
   },
   highlightsEn: [
     {
-      title: 'Reliable Custom Global Shortcut Capture (macOS & Windows)',
-      detail: 'Captures physical key codes via main-process input interception while temporarily pausing active shortcuts, fixing Option/Alt+Space non-breaking space (\\u00A0), IME, and Control vs Command key issues.',
+      title: 'Auto-Summarize on Recording Stop & Auto Meeting Title Naming',
+      detail: 'Stopping a recording from any entry point (main window, overlay, global shortcut, or tray) automatically generates a summary with your default template and updates the sidebar title.',
     },
     {
-      title: 'New Default Start / Stop Recording Shortcut: Alt + Space',
-      detail: 'Updated the default recording toggle shortcut to Option + Space (macOS) / Alt + Space (Windows), with live modifier preview, conflict detection, and one-click clear/reset in Settings → Keybinds.',
+      title: 'Inline Meeting Title Editing in Left Sidebar',
+      detail: 'Edit any meeting title directly from the left history list via the hover edit button or double-click, with IME-safe Enter confirmation and instant sync with the detail view.',
     },
     {
-      title: 'Floating Overlay Shortcut Display & Automated Unit Tests',
-      detail: 'Unified shortcut formatting across Settings and the floating overlay footer, backed by automated shortcut parsing and legacy-config self-healing tests.',
+      title: 'Hardened Summary Pipeline & OpenAI-Compatible Gateway Fixes',
+      detail: 'Fixed missing-transcript retry bugs, added automatic retry without temperature for reasoning models, supported array content blocks, raised extraction timeout to 120s, and surfaced clear failure diagnostics.',
     },
   ],
   highlightsZh: [
     {
-      title: '修复全局快捷键自定义录制（macOS & Windows 全兼容）',
-      detail: '改用主进程物理键码（code）捕获并自动暂停已有全局热键，彻底修复 Option/Alt + 空格产生非 ASCII 字符、中文输入法干扰及 Control / Command 混淆问题。',
+      title: '录音结束自动按默认模板总结，并自动更新会议主题',
+      detail: '无论通过主窗口、悬浮窗、全局快捷键还是系统托盘结束录音，均会自动按默认模板生成结构化纪要，并自动将左侧默认时间戳标题更新为会议主题。',
     },
     {
-      title: '默认开始/停止录音快捷键更新为 Alt + 空格',
-      detail: '录音启停默认快捷键调整为 ⌥ + Space（macOS）/ Alt + Space（Windows），并新增修饰键实时预览、冲突提示与单条清除功能。',
+      title: '左侧会议列表支持直接编辑会议主题',
+      detail: '左侧历史记录悬停新增编辑按钮（同时支持双击标题），兼容中文输入法回车选词，修改后实时同步至详情页且不会被后续重跑覆盖。',
     },
     {
-      title: '悬浮窗快捷键展示同步与自动化单元测试',
-      detail: '统一设置页与悬浮窗底部快捷键格式化展示，并补充快捷键解析与旧配置自愈自动化测试。',
+      title: '修复会议总结失效与 OpenAI 兼容模型适配加固',
+      detail: '彻底修复首轮请求失败后重试漏传原文导致输出「未提供原文」的缺陷；自动兼容拒绝 temperature 参数的推理模型与数组格式响应，延长提炼超时至 120s 并清晰展示真实报错。',
     },
   ],
 };
