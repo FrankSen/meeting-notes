@@ -1,0 +1,12 @@
+# AGENTS.md — Contributor & AI Agent Mandatory Rules
+
+Before making any change, packaging, committing, or releasing in this repository, read [CONSTITUTION.md](./CONSTITUTION.md) in full.
+
+## Non-Negotiable Rules
+1. **NEVER `git commit`, `git push`, `git tag`, `gh release`, or deploy `gh-pages` without explicit user confirmation first.**
+2. **NEVER commit secrets, API keys, internal hostnames, company emails, or local absolute paths.** Always run `npm run audit:privacy` before proposing a commit.
+3. **NEVER add telemetry, analytics, stealth/content-protection, or keyboard hooks.**
+4. **ALWAYS use `npm run version:bump -- <patch|minor|major|X.Y.Z>`** to update versions uniformly across desktop app, lockfiles, and `website/` — never edit version numbers ad-hoc in only one file.
+5. **ALWAYS preserve custom macOS (`.icns`) and Windows (`.ico`, `signExecutable: false`) app icons** and verify no `default Electron icon is used` warning appears during packaging.
+6. **Keep bilingual conventions**: `README.md` (English) <-> `README.zh-CN.md` (Chinese), GitHub Release notes default to English with collapsible Chinese section, and website release notes card defaults to English with `English / 中文` toggle.
+7. **Use SSH for Git pushes & `npm run website:deploy` for GitHub Pages**: Prefer `git@github.com:FrankSen/meeting-notes.git` over HTTPS 443 to avoid upload timeouts; use `gh release create/upload` for binary release assets.

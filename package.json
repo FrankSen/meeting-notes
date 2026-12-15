@@ -25,7 +25,9 @@
     "package": "npm run build:all && node scripts/package-mac.mjs",
     "package:win": "npm run build && node scripts/package-win.mjs",
     "website:dev": "npm --prefix website run dev",
-    "website:build": "npm --prefix website run build"
+    "website:build": "npm --prefix website run build",
+    "website:deploy": "node scripts/deploy-website.mjs",
+    "version:bump": "node scripts/bump-version.mjs"
   },
   "build": {
     "appId": "com.local.meetingnotes",
