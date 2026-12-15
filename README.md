@@ -1,52 +1,175 @@
-# MeetingNotes
+<div align="center">
+  <img src="docs/images/logo.svg" width="110" alt="MeetingNotes Logo" />
 
-独立精简、纯本地优先、**零遥测**的会议录音转文字与会议总结桌面应用。
+  <h1>MeetingNotes — Local-First AI Meeting Transcription &amp; Notes</h1>
 
-## 核心特性
+  <p>
+    <strong>English</strong> &nbsp;|&nbsp; <a href="./README.zh-CN.md">简体中文</a>
+  </p>
 
-- **跨平台双路音频采集**：
-  - **macOS**：原生 CoreAudio / Process Tap Swift 助手（零 Xcode 依赖、零网络代码），同时捕获麦克风（「我」）与系统播放音频（「对方」）
-  - **Windows**：基于 Electron Chromium 内置 WASAPI Loopback（`audio: 'loopback'`）与 `getUserMedia`，无需额外驱动即可同时采集麦克风与系统声音
-  - 内置中英文回声过滤（Echo Guard）
-- **多引擎语音转文字（STT）**：
-  - 本地完全离线：**Apple Speech**（macOS 26+ 原生离线语音识别，已内置 Swift 辅助程序编译脚本）
-  - 直连云端 / 自托管（BYOK）：OpenAI Whisper（支持自建 whisper.cpp / Speaches Base URL）、OpenAI Realtime、Groq Whisper、Deepgram Nova-3、阿里云通义千问 Qwen Realtime ASR
-- **结构化会议总结（V3 流水线）**：
-  - 自动分块与 Map-Reduce 归约（支持短会直出与数小时长会议分段提炼去重）
-  - 输出会议总览、主题分段要点、关键决策、带负责人/截止日期的待办事项、待确认问题、风险点
-  - 支持内置多种会议模板（自动结构、1 on 1、项目评审、客户沟通等）
-  - 支持 **Ollama（纯本地离线）**、OpenAI 官方 API、OpenAI 兼容接口（DeepSeek / 自建网关）、Anthropic Claude、Google Gemini
-- **本地存储与导出**：
-  - 基于 Electron 43 / Node 24 内置 `node:sqlite` + FTS5 全文检索（**零原生 C++ `.node` 编译依赖**，macOS / Windows 完美跨平台）
-  - 导出 Markdown、PDF、纯文本、结构化 JSON
-- **隐私与安全基线**：
-  - **零遥测、零 Google Analytics、零崩溃上报、零许可证/闭源子模块、零隐身或键盘钩子代码**
-  - 全部 API Key 均通过 Electron `safeStorage`（macOS Keychain / Windows DPAPI）加密保存，不落明文、不回传渲染进程
+  <p>
+    A clean, standalone, <strong>zero-telemetry</strong> desktop app for macOS and Windows that captures dual-channel meeting audio (microphone + system audio), transcribes locally or via your own STT engine (including self-hosted FunASR), and generates structured meeting summaries — with no bot joining your call.
+  </p>
 
-## 快速启动
+  <p>
+    <a href="https://github.com/FrankSen/meeting-notes/releases/latest">
+      <img src="https://img.shields.io/github/v/release/FrankSen/meeting-notes?style=flat-square&color=6D4AE8&label=Release" alt="Latest Release" />
+    </a>
+    <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-7C5CFF?style=flat-square" alt="Platform" />
+    <img src="https://img.shields.io/badge/Privacy-Zero%20Telemetry-16A34A?style=flat-square" alt="Zero Telemetry" />
+    <img src="https://img.shields.io/badge/Storage-Local%20SQLite%20FTS5-0284C7?style=flat-square" alt="Local SQLite FTS5" />
+    <img src="https://img.shields.io/badge/STT-Apple%20Speech%20%7C%20FunASR%20%7C%20Whisper%20%7C%20Qwen-8B5CF6?style=flat-square" alt="STT Engines" />
+    <a href="https://github.com/FrankSen/meeting-notes/stargazers">
+      <img src="https://img.shields.io/github/stars/FrankSen/meeting-notes?style=flat-square&color=F59E0B" alt="GitHub Stars" />
+    </a>
+    <a href="https://github.com/FrankSen/meeting-notes/releases">
+      <img src="https://img.shields.io/github/downloads/FrankSen/meeting-notes/total?style=flat-square&color=10B981" alt="Downloads" />
+    </a>
+  </p>
+
+  <p>
+    <a href="https://franksen.github.io/meeting-notes/">
+      <img src="https://img.shields.io/badge/Official%20Website%20%26%20Docs-6D4AE8?style=for-the-badge&logo=githubpages&logoColor=white" alt="Visit Website" />
+    </a>
+    <a href="https://github.com/FrankSen/meeting-notes/releases/latest">
+      <img src="https://img.shields.io/badge/Download-macOS%20(Apple%20Silicon)-1D1D1F?style=for-the-badge&logo=apple&logoColor=white" alt="Download macOS" />
+    </a>
+    <a href="https://github.com/FrankSen/meeting-notes/releases/latest">
+      <img src="https://img.shields.io/badge/Download-Windows%20(x64)-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download Windows" />
+    </a>
+  </p>
+
+  <p>
+    <sub>Requires macOS 14.2+ (Apple Silicon; Apple Speech offline requires macOS 26+) or Windows 10/11 (x64) · 100% Free &amp; Open-Source · No Account Required</sub>
+  </p>
+</div>
+
+---
+
+## Screenshots
+
+<div align="center">
+
+### Main Workspace &amp; Structured Meeting Summary
+<img src="docs/images/app-main.png" width="900" alt="MeetingNotes Main Workspace — Lavender light UI with structured meeting summary, key decisions, and action items" />
+<sub>Lavender light/dark workspace with instant full-text search, 27 structured templates, and grounded V3 meeting summaries powered by Ollama or cloud LLMs.</sub>
+
+<br/><br/>
+
+### Floating Overlay Pill, Live Transcript &amp; Timestamped Notes
+<img src="docs/images/app-overlay.png" width="660" alt="MeetingNotes Floating Overlay — Draggable glass pill with Hide button, dual-channel live transcript, and quick timestamped note input" />
+<sub>Draggable translucent pill stays on top during calls — expand for live dual-channel subtitles and quick timestamped notes, or hide instantly with <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>\</kbd> while recording continues in the background.</sub>
+
+<br/><br/>
+
+### Transparent STT Settings &amp; Self-Hosted FunASR Support
+<img src="docs/images/app-settings-audio.png" width="880" alt="MeetingNotes Settings — 6-tab settings showing Custom / FunASR (HTTP) with visible effective request URL" />
+<sub>Unified 6-tab settings displaying the exact effective request URL for every STT provider, with custom URL overrides, live mic level testing, and real connection probes.</sub>
+
+<br/><br/>
+
+### Official Website &amp; Documentation Hub
+<img src="docs/images/website-hero.png" width="900" alt="MeetingNotes Official Website — Download hub and interactive configuration docs" />
+<sub>Visit <a href="https://franksen.github.io/meeting-notes/">franksen.github.io/meeting-notes</a> for OS-aware downloads and complete setup guides.</sub>
+
+</div>
+
+---
+
+## Why MeetingNotes?
+
+| Capability | What MeetingNotes Provides |
+| :--- | :--- |
+| **Driverless Dual-Channel Audio** | **macOS**: Native Swift CoreAudio Process Tap + `AVAudioEngine` (no BlackHole/Loopback required).<br>**Windows**: Built-in Chromium WASAPI Loopback (`audio: 'loopback'`) + microphone capture.<br>Separates **Me** vs **Other** automatically with built-in Chinese/English speaker echo suppression. |
+| **Flexible &amp; Transparent STT** | On-device **Apple Speech** (macOS 26+), **Custom / FunASR (HTTP)**, **Alibaba Qwen ASR**, **OpenAI Whisper / Realtime**, **Groq Whisper**, and **Deepgram Nova-3**. Displays every active request URL and supports custom endpoints. |
+| **Grounded V3 Summary Pipeline** | Automatic normalization, chunking, structured extraction, deduplication reducer, and constrained prose polish. Includes **27 structured templates** across 7 categories with Markdown, PDF, TXT, and JSON export. |
+| **Floating Pill &amp; Tray Workflow** | Compact floating pill, expandable live transcript + quick note input, one-click **Hide**, customizable global shortcuts, and system tray controls. |
+| **True Local-First Privacy** | Built-in Node 24 / Electron 43 `node:sqlite` + FTS5 (zero native C++ `.node` binaries), OS-encrypted API keys via `safeStorage` (macOS Keychain / Windows DPAPI), **zero telemetry**, and automated `audit:privacy` scanning. |
+| **Bilingual &amp; Adaptive Themes** | Instant **English / 简体中文** UI switching and **Light / Dark / System** Lavender themes. |
+
+---
+
+## Supported Speech-to-Text (STT) Providers
+
+Every provider displays its exact **Effective Request URL** inside **Settings → Audio** and supports custom URL overrides:
+
+| Provider | Protocol | Default Request URL | Highlights |
+| :--- | :---: | :--- | :--- |
+| **Apple Speech** | `LOCAL` | On-device (`SpeechAnalyzer`) | Free, 100% offline on macOS 26+ |
+| **Custom / FunASR (HTTP)** | `POST` | User-defined (`/v1/audio/transcriptions`) | Self-hosted FunASR (`funasr-offline`), `whisper.cpp`, Speaches |
+| **Qwen ASR** | `WSS` | `wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen3-asr-flash-realtime` | Low-latency Alibaba Cloud Chinese/English streaming |
+| **OpenAI Whisper** | `POST` | `https://api.openai.com/v1/audio/transcriptions` | Standard Whisper REST or compatible endpoint |
+| **OpenAI Realtime** | `WSS` | `wss://api.openai.com/v1/realtime?intent=transcription` | Low-latency WebSocket streaming |
+| **Groq Whisper** | `POST` | `https://api.groq.com/openai/v1/audio/transcriptions` | Ultra-fast `whisper-large-v3-turbo` |
+| **Deepgram Nova-3** | `WSS` | `wss://api.deepgram.com/v1/listen` | Real-time multilingual streaming |
+
+### Self-Hosted FunASR Quick Setup
+Open **Settings → Audio → Custom / FunASR (HTTP)**, enter your endpoint URL (e.g. `https://your-asr-host/v1/audio/transcriptions`), set model to `funasr-offline`, save your optional Bearer API key, and click **Test Connection**. Equivalent request:
 
 ```bash
-# 1. 安装依赖
+curl https://your-asr-host/v1/audio/transcriptions \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -F file=@audio.wav \
+  -F model=funasr-offline
+```
+
+---
+
+## Supported Summarization Models (LLM)
+
+| Provider | Setup | Notes |
+| :--- | :--- | :--- |
+| **Ollama (Local)** | `ollama pull qwen2.5:7b` | 100% offline, zero cost, auto-discovers local models |
+| **OpenAI-Compatible** | Base URL + Model + API Key | Works with DeepSeek, DashScope, OneAPI, vLLM, or private gateways |
+| **OpenAI / Anthropic / Gemini** | Official API Key | Direct connection from your device — no middleman proxy |
+
+---
+
+## Default Global Shortcuts
+
+All shortcuts can be customized in **Settings → Keybinds**:
+
+| Action | macOS | Windows |
+| :--- | :---: | :---: |
+| Show / Hide Floating Overlay | <kbd>⌘</kbd> + <kbd>\</kbd> | <kbd>Ctrl</kbd> + <kbd>\</kbd> |
+| Expand / Collapse Overlay Panel | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>O</kbd> | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>O</kbd> |
+| Start / Stop Recording | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>R</kbd> | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd> |
+| Show / Hide Main Window | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>M</kbd> | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd> |
+
+---
+
+## Build &amp; Audit from Source
+
+```bash
+# 1. Clone & install dependencies
+git clone https://github.com/FrankSen/meeting-notes.git
+cd meeting-notes
 npm install
 
-# 2. (macOS) 编译原生音频采集 & Apple Speech 离线识别组件
+# 2. (macOS) Compile zero-dependency Swift audio & Apple Speech helpers
 npm run build:macos-audio
 npm run build:apple-speech
 
-# 3. 开发模式启动 / 生产构建启动
-npm run dev
-npm run start
+# 3. Verify types, summary pipeline tests, and zero-telemetry privacy audit
+npm run typecheck
+npm run test:summary
+npm run audit:privacy
 
-# 4. 打包安装包
+# 4. Run locally or package installers
+npm run dev          # Development mode
 npm run package      # macOS arm64 DMG
-npm run package:win  # Windows x64 安装包 (.exe) & 免安装绿色包 (.zip)
+npm run package:win  # Windows x64 NSIS Installer (.exe) & Portable (.zip)
+
+# 5. Official website preview / build
+npm run website:dev
+npm run website:build
 ```
 
-## 校验与安全自检
+---
 
-```bash
-npm run typecheck      # 前后端 TypeScript 类型检查
-npm run build:all      # 完整编译原生助手 + 前端 + Electron 主进程
-npm run test:summary   # 运行会议总结流水线与回声过滤单元测试
-npm run audit:privacy  # 静态扫描确认零遥测 / 零隐身钩子 / 零第三方 SaaS 残留
-```
+## Privacy &amp; Security Guarantees
+
+- **Zero Telemetry**: No Google Analytics, PostHog, Axiom, crash reporters, or hidden phone-home pings.
+- **Zero Stealth / Keyloggers**: No `CGEventTap`, `WH_KEYBOARD_LL`, or process-disguise code.
+- **Encrypted Credentials**: API keys are encrypted via OS-native `safeStorage` (macOS Keychain / Windows DPAPI) and never written in plaintext or echoed back to the renderer.
+- **Local SQLite Database**: All transcripts, notes, and summaries live strictly on your machine.
