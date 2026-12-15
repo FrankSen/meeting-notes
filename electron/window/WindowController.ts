@@ -11,6 +11,7 @@ import {
 import path from 'node:path';
 import { RecordingSessionManager } from '../audio/RecordingSessionManager';
 import { SettingsStore, type AppSettings } from '../security/SettingsStore';
+import { inputToAccelerator, isModifierKey } from '../../src/utils/shortcuts';
 
 export interface OverlayStatePayload {
   visible: boolean;
@@ -99,6 +100,7 @@ export class WindowController {
   private overlayExpanded = false;
   private isQuitting = false;
   private isRecording = false;
+  private shortcutCaptureActive = false;
   private posSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private shortcutStatus: ShortcutStatus = {
     toggleOverlay: false,
@@ -159,6 +161,17 @@ export class WindowController {
 
   public getShortcutStatus(): ShortcutStatus {
     return { ...this.shortcutStatus };
+  }
+
+  public setShortcutCaptureMode(active: boolean): void {
+    const next = Boolean(active);
+    if (this.shortcutCaptureActive === next) return;
+    this.shortcutCaptureActive = next;
+    if (next) {
+      globalShortcut.unregisterAll();
+    } else {
+      this.registerShortcuts();
+    }
   }
 
   public broadcast(channel: string, payload: unknown): void {
@@ -224,7 +237,83 @@ export class WindowController {
       if (!win.isDestroyed()) win.webContents.send('window:maximized-changed', false);
     });
 
+    win.webContents.on('before-input-event', (event, input) => {
+      if (!this.shortcutCaptureActive) return;
+      event.preventDefault();
+
+      if (input.type === 'keyUp') {
+        if (!win.isDestroyed()) {
+          win.webContents.send('shortcuts:capture-event', {
+            type: 'modifiers',
+            ctrlKey: input.control,
+            shiftKey: input.shift,
+            altKey: input.alt,
+            metaKey: input.meta,
+          });
+        }
+        return;
+      }
+
+      if (input.type !== 'keyDown' || input.isAutoRepeat) return;
+
+      if (input.code === 'Escape' && !input.control && !input.shift && !input.alt && !input.meta) {
+        this.setShortcutCaptureMode(false);
+        if (!win.isDestroyed()) {
+          win.webContents.send('shortcuts:capture-event', { type: 'cancel' });
+        }
+        return;
+      }
+
+      if (isModifierKey(input.code, input.key)) {
+        if (!win.isDestroyed()) {
+          win.webContents.send('shortcuts:capture-event', {
+            type: 'modifiers',
+            ctrlKey: input.control,
+            shiftKey: input.shift,
+            altKey: input.alt,
+            metaKey: input.meta,
+          });
+        }
+        return;
+      }
+
+      const accel = inputToAccelerator(
+        {
+          key: input.key,
+          code: input.code,
+          ctrlKey: input.control,
+          shiftKey: input.shift,
+          altKey: input.alt,
+          metaKey: input.meta,
+        },
+        process.platform === 'darwin',
+      );
+
+      if (!accel) {
+        if (!win.isDestroyed()) {
+          win.webContents.send('shortcuts:capture-event', { type: 'invalid' });
+        }
+        return;
+      }
+
+      if (!win.isDestroyed()) {
+        win.webContents.send('shortcuts:capture-event', { type: 'captured', accelerator: accel });
+      }
+    });
+
+    win.on('blur', () => {
+      if (this.shortcutCaptureActive) {
+        this.setShortcutCaptureMode(false);
+        if (!win.isDestroyed()) {
+          win.webContents.send('shortcuts:capture-event', { type: 'cancel' });
+        }
+      }
+    });
+
     win.on('close', (e) => {
+      if (this.shortcutCaptureActive) {
+        this.setShortcutCaptureMode(false);
+      }
       if (this.isQuitting) return;
       const cur = SettingsStore.getInstance().getAll();
       if (cur.closeBehavior === 'tray' || this.isRecording) {
@@ -476,6 +565,7 @@ export class WindowController {
         this.overlayWindow.setAlwaysOnTop(next.overlayAlwaysOnTop);
       }
     }
+    this.shortcutCaptureActive = false;
     this.registerShortcuts();
     this.refreshTray();
     this.broadcast('settings:changed', next);

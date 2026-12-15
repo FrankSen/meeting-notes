@@ -42,6 +42,13 @@ import { useAppSettings } from '../context/AppSettingsContext';
 import { useI18n } from '../i18n';
 import { SettingsToggle } from './SettingsToggle';
 import { BrandIcon } from './BrandIcon';
+import {
+  DEFAULT_SHORTCUTS,
+  formatLiveModifiers,
+  formatShortcutLabel,
+  normalizeAcceleratorForCompare,
+  type ShortcutModifiers,
+} from '../utils/shortcuts';
 
 interface Props {
   open: boolean;
@@ -234,37 +241,6 @@ const STT_LANGUAGES = [
   { value: 'german', label: 'Deutsch (German)' },
 ];
 
-const DEFAULT_SHORTCUTS: ShortcutConfig = {
-  toggleOverlay: 'CommandOrControl+\\',
-  toggleOverlayExpand: 'CommandOrControl+Shift+O',
-  toggleRecording: 'CommandOrControl+Shift+R',
-  toggleMainWindow: 'CommandOrControl+Shift+M',
-};
-
-function formatShortcutLabel(accel: string, isMac: boolean): string {
-  if (!accel) return '—';
-  return accel
-    .replace(/CommandOrControl/gi, isMac ? '⌘' : 'Ctrl')
-    .replace(/Shift/gi, isMac ? '⇧' : 'Shift')
-    .replace(/Alt/gi, isMac ? '⌥' : 'Alt')
-    .replace(/\+/g, ' + ');
-}
-
-function keyEventToAccelerator(e: React.KeyboardEvent): string | null {
-  if (['Control', 'Meta', 'Shift', 'Alt'].includes(e.key)) return null;
-  const parts: string[] = [];
-  if (e.metaKey || e.ctrlKey) parts.push('CommandOrControl');
-  if (e.shiftKey) parts.push('Shift');
-  if (e.altKey) parts.push('Alt');
-  if (parts.length === 0) return null;
-
-  let key = e.key;
-  if (key === ' ') key = 'Space';
-  else if (key.length === 1) key = key.toUpperCase();
-  parts.push(key);
-  return parts.join('+');
-}
-
 export const SettingsModal: React.FC<Props> = ({ open, onClose }) => {
   const { settings, resolvedTheme, overlayState, updateSettings } = useAppSettings();
   const { lang, t } = useI18n();
@@ -297,6 +273,8 @@ export const SettingsModal: React.FC<Props> = ({ open, onClose }) => {
 
   // Keybind recorder
   const [recordingKey, setRecordingKey] = useState<keyof ShortcutConfig | null>(null);
+  const [liveModifiers, setLiveModifiers] = useState<ShortcutModifiers | null>(null);
+  const [shortcutHint, setShortcutHint] = useState<{ type: 'error' | 'warning'; text: string } | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -304,6 +282,8 @@ export const SettingsModal: React.FC<Props> = ({ open, onClose }) => {
       setSttMenuOpen(false);
       setLlmMenuOpen(false);
       setRecordingKey(null);
+      setLiveModifiers(null);
+      setShortcutHint(null);
       return;
     }
 
@@ -411,15 +391,104 @@ export const SettingsModal: React.FC<Props> = ({ open, onClose }) => {
     setLlmTest({ loading: false, ok: res.ok, message: `${res.message} (${res.latencyMs}ms)` });
   };
 
+  const shortcutFieldLabels: Record<keyof ShortcutConfig, string> = useMemo(
+    () => ({
+      toggleOverlay: t('keybinds.toggleOverlay'),
+      toggleOverlayExpand: t('keybinds.toggleExpand'),
+      toggleRecording: t('keybinds.toggleRecording'),
+      toggleMainWindow: t('keybinds.toggleMain'),
+    }),
+    [t],
+  );
+
+  const isCapturingShortcut = open && tab === 'keybinds' && recordingKey !== null;
+
+  useEffect(() => {
+    if (tab !== 'keybinds') {
+      setRecordingKey(null);
+      setLiveModifiers(null);
+      setShortcutHint(null);
+    }
+  }, [tab]);
+
+  useEffect(() => {
+    if (!isCapturingShortcut) {
+      setLiveModifiers(null);
+      void window.meetingApi.setShortcutCaptureMode(false);
+      return;
+    }
+    void window.meetingApi.setShortcutCaptureMode(true);
+    return () => {
+      void window.meetingApi.setShortcutCaptureMode(false);
+    };
+  }, [isCapturingShortcut]);
+
   const handleUpdateShortcut = async (field: keyof ShortcutConfig, accel: string) => {
     if (!settings) return;
+    if (accel) {
+      const normalized = normalizeAcceleratorForCompare(accel, isMac);
+      const conflictField = (Object.keys(settings.shortcuts) as (keyof ShortcutConfig)[]).find(
+        (other) =>
+          other !== field &&
+          normalized !== '' &&
+          normalizeAcceleratorForCompare(settings.shortcuts[other], isMac) === normalized,
+      );
+      if (conflictField) {
+        setShortcutHint({
+          type: 'error',
+          text: t('keybinds.duplicate').replace('{name}', shortcutFieldLabels[conflictField]),
+        });
+        return;
+      }
+    }
+
+    setShortcutHint(null);
     await updateSettings({ shortcuts: { ...settings.shortcuts, [field]: accel } });
     const st = await window.meetingApi.getShortcutStatus();
     setShortcutStatus(st);
     setRecordingKey(null);
+    setLiveModifiers(null);
+
+    if (accel && !st[field]) {
+      setShortcutHint({ type: 'warning', text: t('keybinds.registerFailed') });
+    }
   };
 
+  useEffect(() => {
+    if (!isCapturingShortcut || !recordingKey) return;
+    const unsub = window.meetingApi.onShortcutCaptureEvent((ev) => {
+      if (ev.type === 'cancel') {
+        setRecordingKey(null);
+        setLiveModifiers(null);
+        setShortcutHint(null);
+        return;
+      }
+      if (ev.type === 'modifiers') {
+        setLiveModifiers({
+          ctrlKey: ev.ctrlKey,
+          shiftKey: ev.shiftKey,
+          altKey: ev.altKey,
+          metaKey: ev.metaKey,
+        });
+        return;
+      }
+      if (ev.type === 'invalid') {
+        setLiveModifiers(null);
+        setShortcutHint({ type: 'warning', text: t('keybinds.invalid') });
+        return;
+      }
+      if (ev.type === 'captured') {
+        setLiveModifiers(null);
+        void handleUpdateShortcut(recordingKey, ev.accelerator);
+      }
+    });
+    return unsub;
+  }, [isCapturingShortcut, recordingKey, settings, isMac, t, shortcutFieldLabels]);
+
   const handleResetShortcuts = async () => {
+    setRecordingKey(null);
+    setLiveModifiers(null);
+    setShortcutHint(null);
     await updateSettings({ shortcuts: { ...DEFAULT_SHORTCUTS } });
     const st = await window.meetingApi.getShortcutStatus();
     setShortcutStatus(st);
@@ -1614,7 +1683,9 @@ export const SettingsModal: React.FC<Props> = ({ open, onClose }) => {
                   ] as [keyof ShortcutConfig, string, string][]
                 ).map(([field, title, desc]) => {
                   const isRec = recordingKey === field;
+                  const currentAccel = settings.shortcuts[field]?.trim() ?? '';
                   const registered = shortcutStatus ? shortcutStatus[field] : true;
+                  const livePreview = isRec && liveModifiers ? formatLiveModifiers(liveModifiers, isMac) : null;
                   return (
                     <div key={field} className="p-4 flex items-center justify-between gap-4">
                       <div className="min-w-0">
@@ -1622,45 +1693,73 @@ export const SettingsModal: React.FC<Props> = ({ open, onClose }) => {
                           <span className="text-xs font-semibold text-[var(--text-primary)]">{title}</span>
                           <span
                             className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
-                              registered
-                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                                : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                              !currentAccel
+                                ? 'bg-[var(--bg-input)] text-[var(--text-tertiary)]'
+                                : registered
+                                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                  : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
                             }`}
                           >
-                            {registered ? t('keybinds.active') : t('keybinds.conflict')}
+                            {!currentAccel
+                              ? t('keybinds.unset')
+                              : registered
+                                ? t('keybinds.active')
+                                : t('keybinds.conflict')}
                           </span>
                         </div>
                         <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">{desc}</div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => setRecordingKey(isRec ? null : field)}
-                        onKeyDown={(e) => {
-                          if (!isRec) return;
-                          e.preventDefault();
-                          e.stopPropagation();
-                          if (e.key === 'Escape') {
-                            setRecordingKey(null);
-                            return;
-                          }
-                          const accel = keyEventToAccelerator(e);
-                          if (accel) void handleUpdateShortcut(field, accel);
-                        }}
-                        className={`shrink-0 min-w-[140px] px-3 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all ${
-                          isRec
-                            ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)]'
-                            : 'bg-[var(--bg-input)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]'
-                        }`}
-                      >
-                        {isRec
-                          ? t('keybinds.pressKeys')
-                          : formatShortcutLabel(settings.shortcuts[field], isMac)}
-                      </button>
+                      <div className="shrink-0 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.currentTarget.blur();
+                            setShortcutHint(null);
+                            setLiveModifiers(null);
+                            setRecordingKey(isRec ? null : field);
+                          }}
+                          className={`min-w-[152px] px-3 py-1.5 rounded-xl border text-xs font-mono font-medium transition-all ${
+                            isRec
+                              ? 'bg-[var(--accent-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/20'
+                              : 'bg-[var(--bg-input)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--accent-primary)]'
+                          }`}
+                        >
+                          {isRec
+                            ? livePreview ?? t('keybinds.pressKeys')
+                            : formatShortcutLabel(currentAccel, isMac)}
+                        </button>
+                        {currentAccel && !isRec && (
+                          <button
+                            type="button"
+                            onClick={() => void handleUpdateShortcut(field, '')}
+                            title={t('keybinds.clear')}
+                            className="p-1.5 rounded-lg text-[var(--text-tertiary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-row-hover)] transition-colors"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
+
+              {shortcutHint && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-xl border text-xs ${
+                    shortcutHint.type === 'error'
+                      ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                      : 'bg-amber-500/10 border-amber-500/30 text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {shortcutHint.text}
+                </div>
+              )}
+
+              <p className="text-[11px] text-[var(--text-tertiary)] leading-relaxed px-1">
+                {t('keybinds.hint')}
+              </p>
             </div>
           )}
 

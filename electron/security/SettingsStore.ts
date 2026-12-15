@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { sanitizeAccelerator } from '../../src/utils/shortcuts';
 
 export type SttProviderType =
   | 'apple-speech'
@@ -87,7 +88,7 @@ export interface AppSettings {
 export const DEFAULT_SHORTCUTS: ShortcutConfig = {
   toggleOverlay: 'CommandOrControl+\\',
   toggleOverlayExpand: 'CommandOrControl+Shift+O',
-  toggleRecording: 'CommandOrControl+Shift+R',
+  toggleRecording: 'Alt+Space',
   toggleMainWindow: 'CommandOrControl+Shift+M',
 };
 
@@ -164,13 +165,20 @@ export class SettingsStore {
       if (fs.existsSync(this.filePath)) {
         const parsed = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
         if (parsed && typeof parsed === 'object') {
+          const rawShortcuts =
+            parsed.shortcuts && typeof parsed.shortcuts === 'object'
+              ? (parsed.shortcuts as Partial<ShortcutConfig>)
+              : {};
+          const mergedShortcuts: ShortcutConfig = { ...DEFAULT_SHORTCUTS };
+          for (const key of Object.keys(DEFAULT_SHORTCUTS) as (keyof ShortcutConfig)[]) {
+            if (key in rawShortcuts) {
+              mergedShortcuts[key] = sanitizeAccelerator(rawShortcuts[key]);
+            }
+          }
           this.data = {
             ...DEFAULT_SETTINGS,
             ...parsed,
-            shortcuts: {
-              ...DEFAULT_SHORTCUTS,
-              ...(parsed.shortcuts && typeof parsed.shortcuts === 'object' ? parsed.shortcuts : {}),
-            },
+            shortcuts: mergedShortcuts,
             sttCustomUrls: {
               ...(parsed.sttCustomUrls && typeof parsed.sttCustomUrls === 'object' ? parsed.sttCustomUrls : {}),
             },
@@ -205,10 +213,14 @@ export class SettingsStore {
     for (const [k, v] of Object.entries(patch)) {
       if (/(apikey|secret|token|password)/i.test(k)) continue;
       if (k === 'shortcuts' && v && typeof v === 'object') {
-        clean.shortcuts = {
-          ...this.data.shortcuts,
-          ...(v as Partial<ShortcutConfig>),
-        };
+        const nextShortcuts: ShortcutConfig = { ...this.data.shortcuts };
+        const incoming = v as Partial<ShortcutConfig>;
+        for (const key of Object.keys(DEFAULT_SHORTCUTS) as (keyof ShortcutConfig)[]) {
+          if (key in incoming) {
+            nextShortcuts[key] = sanitizeAccelerator(incoming[key]);
+          }
+        }
+        clean.shortcuts = nextShortcuts;
         continue;
       }
       if (k === 'sttCustomUrls' && v && typeof v === 'object') {
