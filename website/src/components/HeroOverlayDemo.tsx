@@ -44,7 +44,7 @@ export const HeroOverlayDemo: React.FC<{ lang: Lang }> = ({ lang }) => {
   };
 
   return (
-    <div className="w-full max-w-[540px] mx-auto flex flex-col items-center gap-3">
+    <div className="w-full max-w-[580px] mx-auto lg:ml-auto lg:mr-0 flex flex-col items-center gap-3.5">
       {/* Top Floating Pill (mirroring MeetingNotes OverlayApp + reference aesthetic) */}
       <div className="overlay-mockup-card h-[48px] px-2.5 rounded-full flex items-center gap-2">
         <div className="w-8 h-8 rounded-full flex items-center justify-center text-[#352E58]">

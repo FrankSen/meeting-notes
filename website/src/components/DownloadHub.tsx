@@ -1,5 +1,5 @@
-import React from 'react';
-import { Apple, Archive, CheckCircle2, Download, ExternalLink, Laptop, Terminal } from 'lucide-react';
+import React, { useState } from 'react';
+import { Apple, Archive, CheckCircle2, Download, ExternalLink, Laptop, Sparkles, Terminal } from 'lucide-react';
 import { formatBytes, GITHUB_RELEASES_URL, type ReleaseInfo } from '../data/releases';
 import type { Lang } from '../data/docs';
 
@@ -10,11 +10,13 @@ interface Props {
 
 export const DownloadHub: React.FC<Props> = ({ lang, release }) => {
   const zh = lang === 'zh';
+  // Release notes language switcher defaults to English as requested
+  const [releaseLang, setReleaseLang] = useState<'en' | 'zh'>('en');
 
   const cards = [
     {
       id: 'mac',
-      badge: zh ? 'Apple Silicon (M1–M4)' : 'Apple Silicon (M1–M4)',
+      badge: 'Apple Silicon (M1–M4)',
       title: 'macOS (.dmg)',
       desc: zh
         ? '原生 CoreAudio Process Tap 双路采集 + macOS 26+ Apple Speech 本地离线识别，无需虚拟声卡。'
@@ -26,7 +28,7 @@ export const DownloadHub: React.FC<Props> = ({ lang, release }) => {
     },
     {
       id: 'win-exe',
-      badge: zh ? 'Windows 10 / 11 (x64)' : 'Windows 10 / 11 (x64)',
+      badge: 'Windows 10 / 11 (x64)',
       title: zh ? 'Windows 标准安装包 (.exe)' : 'Windows Installer (.exe)',
       desc: zh
         ? 'NSIS 向导安装，内置 Chromium WASAPI Loopback 系统声音回采，支持自定义目录与桌面快捷方式。'
@@ -49,6 +51,8 @@ export const DownloadHub: React.FC<Props> = ({ lang, release }) => {
       tip: zh ? '解压后双击目录内 MeetingNotes.exe 启动' : 'Extract and launch MeetingNotes.exe',
     },
   ];
+
+  const notesList = releaseLang === 'en' ? release.highlightsEn : release.highlightsZh;
 
   return (
     <section id="download" className="py-24 px-6">
@@ -123,25 +127,96 @@ export const DownloadHub: React.FC<Props> = ({ lang, release }) => {
           })}
         </div>
 
-        {/* All releases & source link strip */}
-        <div className="surface-card rounded-2xl px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#5B5B66]">
-          <div className="flex items-center gap-2.5">
-            <Terminal className="w-4 h-4 text-[#6D4AE8] shrink-0" />
-            <span>
-              {zh
-                ? `当前展示版本 ${release.tag}（发布于 ${release.publishedAt}），安装包均内置 node:sqlite 零原生 C++ 崩溃风险。`
-                : `Showing ${release.tag} (published ${release.publishedAt}). Zero native C++ SQLite ABI dependencies.`}
-            </span>
+        {/* Bilingual Release Notes Card (Default: English, toggleable to Chinese) */}
+        <div className="surface-card rounded-3xl p-6 sm:p-7 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-black/5 pb-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-[#EFEAFE] text-[#5B3FD0] flex items-center justify-center">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-semibold text-[#1D1D1F]">
+                  {releaseLang === 'en'
+                    ? `Release Notes — MeetingNotes ${release.tag}`
+                    : `更新日志 — MeetingNotes ${release.tag}`}
+                </h3>
+                <p className="text-[11.5px] text-[#868694]">
+                  {releaseLang === 'en'
+                    ? `Published ${release.publishedAt} · Built-in node:sqlite (zero C++ ABI issues)`
+                    : `发布日期 ${release.publishedAt} · 内置 node:sqlite（零 C++ 原生模块兼容风险）`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 self-start sm:self-auto">
+              <div className="inline-flex p-0.5 rounded-full bg-[#F3F1FC] border border-[#6D4AE8]/15 text-[11.5px] font-medium">
+                <button
+                  type="button"
+                  onClick={() => setReleaseLang('en')}
+                  className={`px-3 py-1 rounded-full transition-colors ${
+                    releaseLang === 'en'
+                      ? 'bg-[#6D4AE8] text-white shadow-sm'
+                      : 'text-[#5B5B66] hover:text-[#1D1D1F]'
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReleaseLang('zh')}
+                  className={`px-3 py-1 rounded-full transition-colors ${
+                    releaseLang === 'zh'
+                      ? 'bg-[#6D4AE8] text-white shadow-sm'
+                      : 'text-[#5B5B66] hover:text-[#1D1D1F]'
+                  }`}
+                >
+                  中文
+                </button>
+              </div>
+
+              <a
+                href={release.releaseUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#6D4AE8] hover:text-[#5B3FD0]"
+              >
+                <span>GitHub</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
           </div>
-          <a
-            href={GITHUB_RELEASES_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="shrink-0 inline-flex items-center gap-1.5 font-semibold text-[#6D4AE8] hover:text-[#5B3FD0]"
-          >
-            {zh ? '查看全部历史版本' : 'All GitHub Releases'}
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {notesList.map((item, idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl bg-[#FAF9FE] border border-[#6D4AE8]/10 px-4 py-3 space-y-1"
+              >
+                <div className="text-xs font-semibold text-[#1D1D1F]">{item.title}</div>
+                <div className="text-[12px] leading-relaxed text-[#5B5B66]">{item.detail}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="pt-1 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[#6E6E7A]">
+            <div className="flex items-center gap-2">
+              <Terminal className="w-3.5 h-3.5 text-[#6D4AE8] shrink-0" />
+              <span>
+                {releaseLang === 'en'
+                  ? `Latest version: ${release.tag} · Direct downloads from GitHub Releases`
+                  : `当前最新版本：${release.tag} · 直连 GitHub Releases 高速下载`}
+              </span>
+            </div>
+            <a
+              href={GITHUB_RELEASES_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-[#6D4AE8] hover:text-[#5B3FD0]"
+            >
+              {releaseLang === 'en' ? 'View all releases' : '查看全部历史版本'}
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
         </div>
       </div>
     </section>

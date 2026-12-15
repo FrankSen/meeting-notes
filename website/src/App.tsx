@@ -100,7 +100,7 @@ export default function App() {
     <div className="min-h-screen flex flex-col bg-[#F8F7FC] text-[#1D1D1F]">
       {/* Translucent Floating Navigation Bar (matching reference top bar) */}
       <header className="fixed top-0 inset-x-0 z-40 h-16 backdrop-blur-md bg-[#F8F7FC]/65 border-b border-white/50">
-        <div className="max-w-6xl mx-auto h-full px-6 flex items-center justify-between">
+        <div className="max-w-[1320px] mx-auto h-full px-6 sm:px-10 flex items-center justify-between">
           <a href="#" className="flex items-center gap-2.5 text-[#1D1D1F] font-semibold tracking-tight text-[17px]">
             <BrandLogoMark size={22} className="text-[#6D4AE8]" />
             <span>MeetingNotes</span>
@@ -146,58 +146,58 @@ export default function App() {
       </header>
 
       {/* Hero Section with Ethereal Lavender Alpine Backdrop */}
-      <section className="relative pt-28 pb-28 sm:pt-36 sm:pb-36 px-6 min-h-[680px] flex items-center">
+      <section className="relative pt-36 pb-40 sm:pt-44 sm:pb-48 lg:min-h-[88vh] min-h-[780px] px-6 sm:px-10 flex items-center">
         <AlpineBackdrop />
 
-        <div className="relative z-10 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+        <div className="relative z-10 max-w-[1320px] mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-14 lg:gap-12 items-center">
           {/* Left Editorial Headline + Glass Pill CTAs */}
-          <div className="lg:col-span-6 space-y-6 text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/70 border border-white/90 shadow-sm text-xs font-medium text-[#4D36A8] backdrop-blur-md">
+          <div className="lg:col-span-6 space-y-7 text-center lg:text-left max-w-[640px] mx-auto lg:mx-0">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/75 border border-white/95 shadow-sm text-xs font-medium text-[#4D36A8] backdrop-blur-md">
               <ShieldCheck className="w-3.5 h-3.5 text-[#6D4AE8]" />
               <span>
                 {zh ? `开源免费 · 零遥测纯本地 · ${release.tag}` : `Open-Source · Zero Telemetry · ${release.tag}`}
               </span>
             </div>
 
-            <h1 className="text-[42px] sm:text-[56px] leading-[1.08] tracking-tight font-bold text-[#1D1D1F]">
+            <h1 className="text-[46px] sm:text-[62px] leading-[1.12] tracking-tight font-bold text-[#1D1D1F]">
               {zh ? (
                 <>
                   纯净本地的
-                  <span className="block font-serif italic font-normal text-[#8060F2] mt-1">
+                  <span className="block font-serif italic font-normal text-[#8060F2] mt-2.5">
                     AI 会议转写与纪要
                   </span>
                 </>
               ) : (
                 <>
                   The Local-First
-                  <span className="block font-serif italic font-normal text-[#8060F2] mt-1">
+                  <span className="block font-serif italic font-normal text-[#8060F2] mt-2">
                     AI for Meetings
                   </span>
                 </>
               )}
             </h1>
 
-            <p className="text-[15px] sm:text-[16.5px] leading-relaxed text-[#4E4C5E] max-w-lg mx-auto lg:mx-0">
+            <p className="text-[16px] sm:text-[18px] leading-[1.78] text-[#454354] max-w-[580px] mx-auto lg:mx-0">
               {zh ? (
                 <>
                   双路无驱动实时采集麦克风与系统音频，支持自建 FunASR、Apple Speech 与 Ollama 本地总结，
-                  <span className="text-[#6D4AE8] font-medium">数据与密钥 100% 留在你的设备上</span>。
+                  <span className="text-[#5B3FD0] font-semibold">数据与密钥 100% 留在你的设备上</span>。
                 </>
               ) : (
                 <>
                   Capture dual-channel meeting audio with zero virtual drivers, transcribe via Apple Speech, FunASR, or Whisper, and summarize locally —{' '}
-                  <span className="text-[#6D4AE8] font-medium">100% private and auditable</span>.
+                  <span className="text-[#5B3FD0] font-semibold">100% private and auditable</span>.
                 </>
               )}
             </p>
 
             {/* Primary & Secondary Glass Pill Buttons (matching reference screenshot) */}
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 pt-2">
               <a
                 href={primaryDownload.url}
                 target="_blank"
                 rel="noreferrer"
-                className="glass-pill-primary inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-semibold text-[#1D153B] transition-all"
+                className="glass-pill-primary inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full text-[14.5px] font-semibold text-[#1D153B] transition-all"
               >
                 <PrimaryIcon className="w-4 h-4" />
                 <span>{primaryDownload.label}</span>
@@ -207,19 +207,19 @@ export default function App() {
                 href={GITHUB_REPO_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="glass-pill-secondary inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-semibold text-[#1D1D1F] transition-all"
+                className="glass-pill-secondary inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full text-[14.5px] font-semibold text-[#1D1D1F] transition-all"
               >
                 <Github className="w-4 h-4" />
                 <span>{zh ? '查看 GitHub 源码' : 'View on GitHub'}</span>
               </a>
             </div>
 
-            <div className="flex items-center justify-center lg:justify-start gap-5 text-xs text-[#5E5B72] pt-1">
-              <a href="#download" className="inline-flex items-center gap-1 hover:text-[#6D4AE8] font-medium">
+            <div className="flex items-center justify-center lg:justify-start gap-6 text-[13px] text-[#524F66] pt-1">
+              <a href="#download" className="inline-flex items-center gap-1.5 hover:text-[#6D4AE8] font-medium">
                 <ArrowDownToLine className="w-3.5 h-3.5" />
-                {zh ? '全部平台安装包 (macOS / Windows)' : 'All Platforms (macOS / Windows)'}
+                {zh ? `全部平台安装包 (${release.tag})` : `All Platforms (${release.tag})`}
               </a>
-              <a href="#docs" className="inline-flex items-center gap-1 hover:text-[#6D4AE8] font-medium">
+              <a href="#docs" className="inline-flex items-center gap-1.5 hover:text-[#6D4AE8] font-medium">
                 <BookOpen className="w-3.5 h-3.5" />
                 {zh ? 'FunASR & Ollama 配置教程' : 'FunASR & Ollama Docs'}
               </a>
