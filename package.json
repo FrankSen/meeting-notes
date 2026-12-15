@@ -30,6 +30,7 @@
   "build": {
     "appId": "com.local.meetingnotes",
     "productName": "MeetingNotes",
+    "icon": "build/icon.png",
     "electronDist": "node_modules/electron/dist",
     "npmRebuild": false,
     "afterPack": "./scripts/after-pack.cjs",
@@ -59,6 +60,7 @@
     ],
     "mac": {
       "category": "public.app-category.productivity",
+      "icon": "build/icon.icns",
       "identity": null,
       "hardenedRuntime": false,
       "target": [
@@ -79,6 +81,8 @@
       "title": "MeetingNotes"
     },
     "win": {
+      "icon": "build/icon.ico",
+      "signExecutable": false,
       "target": [
         {
           "target": "nsis",
@@ -96,6 +100,9 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
       "artifactName": "${productName}-Setup-${version}-win-${arch}.${ext}"
     }
   },

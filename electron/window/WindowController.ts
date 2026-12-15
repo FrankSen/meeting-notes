@@ -197,6 +197,7 @@ export class WindowController {
       minWidth: 880,
       minHeight: 600,
       title: 'MeetingNotes',
+      icon: path.join(__dirname, 'app-icon.png'),
       backgroundColor: isDark ? '#1E1E21' : '#F2F2F7',
       frame: isMac,
       titleBarStyle: isMac ? 'hiddenInset' : undefined,

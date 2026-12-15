@@ -44,7 +44,12 @@ async function build() {
     path.join(root, 'dist-electron/capture.html'),
   );
 
-  console.log('[build-electron] Built main.js, preload.js, capturePreload.js, capture.html');
+  const appIconSrc = path.join(root, 'build/app-icon-256.png');
+  if (fs.existsSync(appIconSrc)) {
+    fs.copyFileSync(appIconSrc, path.join(root, 'dist-electron/app-icon.png'));
+  }
+
+  console.log('[build-electron] Built main.js, preload.js, capturePreload.js, capture.html, app-icon.png');
 }
 
 build().catch((err) => {

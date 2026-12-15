@@ -29,7 +29,8 @@ const winConfig = {
     mirror: process.env.ELECTRON_MIRROR || 'https://npmmirror.com/mirrors/electron/',
   },
   win: {
-    signAndEditExecutable: false,
+    icon: 'build/icon.ico',
+    signExecutable: false,
     executableName: 'MeetingNotes',
     target: [
       { target: 'nsis', arch: ['x64'] },
@@ -42,6 +43,9 @@ const winConfig = {
     perMachine: false,
     allowToChangeInstallationDirectory: true,
     deleteAppDataOnUninstall: false,
+    installerIcon: 'build/icon.ico',
+    uninstallerIcon: 'build/icon.ico',
+    installerHeaderIcon: 'build/icon.ico',
     artifactName: '${productName}-Setup-${version}-win-${arch}.${ext}',
   },
 };
