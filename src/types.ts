@@ -170,6 +170,7 @@ export interface AppSettings {
   overlayOpacity: number;
   overlayAlwaysOnTop: boolean;
   overlayAutoShowOnRecord: boolean;
+  overlayAutoExpandOnRecord: boolean;
   overlayMinimizeMainOnRecord: boolean;
   overlayPosition: { x: number; y: number } | null;
   shortcuts: ShortcutConfig;

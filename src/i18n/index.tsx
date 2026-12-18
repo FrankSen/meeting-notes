@@ -182,7 +182,9 @@ const ZH: Record<string, string> = {
   'overlay.alwaysOnTop': '始终置顶显示',
   'overlay.alwaysOnTopDesc': '保持悬浮窗位于其他会议软件上方，方便随时查看字幕与记笔记。',
   'overlay.autoShowOnRecord': '开始录音时自动弹出悬浮条',
-  'overlay.autoShowOnRecordDesc': '点击开始录音后自动在屏幕顶部显示紧凑悬浮胶囊。',
+  'overlay.autoShowOnRecordDesc': '点击开始录音或按下录音快捷键后自动在屏幕顶部显示悬浮窗。',
+  'overlay.autoExpandOnRecord': '开始录音时自动展开语音字幕框',
+  'overlay.autoExpandOnRecordDesc': '开始录音后直接展开实时字幕与批注面板，无需手动点击胶囊（平常唤出仍保持迷你胶囊）。',
   'overlay.minimizeMainOnRecord': '开始录音时自动最小化主窗口',
   'overlay.minimizeMainOnRecordDesc': '让出桌面空间，仅保留悬浮胶囊与系统托盘。',
 
@@ -521,7 +523,9 @@ const EN: Record<string, string> = {
   'overlay.alwaysOnTop': 'Always on Top',
   'overlay.alwaysOnTopDesc': 'Keep the floating overlay above other meeting apps.',
   'overlay.autoShowOnRecord': 'Show Overlay Automatically When Recording Starts',
-  'overlay.autoShowOnRecordDesc': 'Open the compact floating pill at the top of the screen when you start recording.',
+  'overlay.autoShowOnRecordDesc': 'Show the floating overlay automatically at the top of the screen when you start recording.',
+  'overlay.autoExpandOnRecord': 'Auto-Expand Live Transcript Box on Recording',
+  'overlay.autoExpandOnRecordDesc': 'Automatically expand live subtitles & quick-note panel when recording starts (regular toggle keeps the compact pill).',
   'overlay.minimizeMainOnRecord': 'Minimize Main Window When Recording Starts',
   'overlay.minimizeMainOnRecordDesc': 'Keep your screen clean with only the floating pill and tray icon.',
 

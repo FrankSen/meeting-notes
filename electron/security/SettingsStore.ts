@@ -47,6 +47,7 @@ export interface AppSettings {
   overlayOpacity: number;
   overlayAlwaysOnTop: boolean;
   overlayAutoShowOnRecord: boolean;
+  overlayAutoExpandOnRecord: boolean;
   overlayMinimizeMainOnRecord: boolean;
   overlayPosition: OverlayPosition | null;
 
@@ -102,6 +103,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   overlayOpacity: 0.88,
   overlayAlwaysOnTop: true,
   overlayAutoShowOnRecord: true,
+  overlayAutoExpandOnRecord: true,
   overlayMinimizeMainOnRecord: false,
   overlayPosition: null,
 

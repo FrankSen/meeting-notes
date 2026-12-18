@@ -133,7 +133,9 @@ export class WindowController {
       if (justStarted) {
         const settings = SettingsStore.getInstance().getAll();
         if (settings.overlayAutoShowOnRecord) {
-          this.showOverlay(false);
+          this.showOverlay(settings.overlayAutoExpandOnRecord ?? true);
+        } else if (this.overlayVisible && (settings.overlayAutoExpandOnRecord ?? true)) {
+          this.setOverlayExpanded(true);
         }
         if (settings.overlayMinimizeMainOnRecord && this.mainWindow && !this.mainWindow.isDestroyed()) {
           this.mainWindow.minimize();

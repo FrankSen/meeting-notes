@@ -17,6 +17,7 @@ import { AlpineBackdrop } from './components/AlpineBackdrop';
 import { BrandLogoMark, HeroOverlayDemo } from './components/HeroOverlayDemo';
 import { DownloadHub } from './components/DownloadHub';
 import { DocsSection } from './components/DocsSection';
+import { SideProgressNav } from './components/SideProgressNav';
 import {
   detectUserOS,
   FALLBACK_RELEASE,
@@ -99,6 +100,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F7FC] text-[#1D1D1F]">
       {/* Translucent Floating Navigation Bar (matching reference top bar) */}
+      <SideProgressNav lang={lang} />
       <header className="fixed top-0 inset-x-0 z-40 h-16 backdrop-blur-md bg-[#F8F7FC]/65 border-b border-white/50">
         <div className="max-w-[1320px] mx-auto h-full px-6 sm:px-10 flex items-center justify-between">
           <a href="#" className="flex items-center gap-2.5 text-[#1D1D1F] font-semibold tracking-tight text-[17px]">
@@ -146,7 +148,7 @@ export default function App() {
       </header>
 
       {/* Hero Section with Ethereal Lavender Alpine Backdrop */}
-      <section className="relative pt-36 pb-40 sm:pt-44 sm:pb-48 lg:min-h-[88vh] min-h-[780px] px-6 sm:px-10 flex items-center">
+      <section id="hero" className="relative pt-36 pb-40 sm:pt-44 sm:pb-48 lg:min-h-[88vh] min-h-[780px] px-6 sm:px-10 flex items-center">
         <AlpineBackdrop />
 
         <div className="relative z-10 max-w-[1320px] mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-14 lg:gap-12 items-center">

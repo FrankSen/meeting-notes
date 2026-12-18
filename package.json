@@ -1,6 +1,6 @@
 {
   "name": "meeting-notes",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Local-first, zero-telemetry desktop app for dual-channel meeting transcription and structured meeting summarization.",
   "main": "dist-electron/main.js",
   "engines": {

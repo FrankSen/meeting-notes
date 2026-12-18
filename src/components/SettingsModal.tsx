@@ -1651,6 +1651,21 @@ export const SettingsModal: React.FC<Props> = ({ open, onClose }) => {
                 <div className="flex items-center justify-between gap-4 pt-3 border-t border-[var(--border-subtle)]">
                   <div>
                     <div className="text-xs font-semibold text-[var(--text-primary)]">
+                      {t('overlay.autoExpandOnRecord')}
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                      {t('overlay.autoExpandOnRecordDesc')}
+                    </div>
+                  </div>
+                  <SettingsToggle
+                    checked={settings.overlayAutoExpandOnRecord ?? true}
+                    onChange={(v) => void updateSettings({ overlayAutoExpandOnRecord: v })}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-4 pt-3 border-t border-[var(--border-subtle)]">
+                  <div>
+                    <div className="text-xs font-semibold text-[var(--text-primary)]">
                       {t('overlay.minimizeMainOnRecord')}
                     </div>
                     <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
