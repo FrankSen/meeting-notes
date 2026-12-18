@@ -52,45 +52,45 @@ export default function App() {
   const features = [
     {
       icon: Mic,
-      title: zh ? '无驱动双路音频采集' : 'Driverless Dual-Channel Audio',
+      title: zh ? '无驱动双路采集 + 本地倍速回放' : 'Driverless Dual-Channel Audio & Local Playback',
       desc: zh
-        ? 'macOS 原生 CoreAudio Process Tap，Windows 内置 WASAPI Loopback，自动分离「我」与「对方」并内置扬声器回声抑制。'
-        : 'Native CoreAudio Process Tap on macOS and WASAPI Loopback on Windows with built-in echo suppression.',
-    },
-    {
-      icon: Cpu,
-      title: zh ? '多语音引擎 + 自建 FunASR' : 'Flexible STT & Self-Hosted FunASR',
-      desc: zh
-        ? '支持 Apple Speech 本地离线、自定义 / FunASR (HTTP)、Qwen ASR、OpenAI Whisper / Realtime、Groq 与 Deepgram，每个请求地址透明可改。'
-        : 'Apple Speech offline, self-hosted FunASR / Whisper HTTP, Qwen ASR, OpenAI, Groq, and Deepgram with transparent request URLs.',
+        ? 'macOS 原生 CoreAudio Process Tap，Windows 内置 WASAPI Loopback，自动分离「我 / 对方」、支持智能合并自然段落与纯本地 WAV 录音点击跳播。'
+        : 'Native CoreAudio Process Tap on macOS and WASAPI Loopback on Windows with smart paragraph merging, echo suppression, and seekable local WAV playback.',
     },
     {
       icon: Sparkles,
-      title: zh ? '27 套中文会议纪要模板' : '27 Structured Note Templates',
+      title: zh ? '极速单次直出纪要 + 思维导图 / 章节' : 'Fast Single-Pass Notes, Mind Map & Chapters',
       desc: zh
-        ? '确定性 V3 总结管线：自动提炼会议总览、分章节要点、关键决策、待办事项与风险，支持 Ollama 本地离线模型一键导出 MD / PDF / JSON。'
-        : 'Grounded V3 summary pipeline supporting local Ollama or cloud LLMs with one-click Markdown, PDF, TXT, and JSON export.',
+        ? '24K 单次长上下文直出与并发分片大幅提速；27 套中文模板，内置可缩放思维导图 / 观点树、章节时间线、纪要在线编辑与一键中英对照翻译。'
+        : 'Long-context single-pass extraction and parallel chunking with 27 templates, interactive Mind Map / Viewpoint Tree, Chapters timeline, inline editing, and bilingual translation.',
+    },
+    {
+      icon: Cpu,
+      title: zh ? '流式 AI 会议助手 & 跨会记忆问答' : 'Streaming AI Copilot & Cross-Meeting Memory',
+      desc: zh
+        ? '三栏可折叠工作台内置右侧 AI 问答栏：自动生成「猜你想问」、一键思维导图 / 关键洞察 / 会后简报，并可联动本机历史会议跨会对比追问。'
+        : 'Right-hand streaming AI sidebar with Suggested Questions, Mind Map, Key Insights, Follow-up Brief, clickable timestamp citations, and cross-meeting local memory.',
     },
     {
       icon: Layers,
-      title: zh ? '轻量悬浮胶囊与一键隐藏' : 'Floating Pill & Instant Hide',
+      title: zh ? '悬浮胶囊 + 转写纠错与最新置顶' : 'Floating Pill, Newest-First & Inline Editing',
       desc: zh
-        ? '顶部可拖拽毛玻璃悬浮条，随时展开看实时双路字幕与回车记时间戳批注；点击「隐藏」或按快捷键立即收起，后台录音持续运行。'
-        : 'Draggable translucent pill with expandable live transcript & timestamped note input, instant Hide shortcut, and system tray.',
+        ? '毛玻璃悬浮胶囊支持实时字幕与时间戳批注；主界面与悬浮窗均支持「最新在顶 / 从早到晚」、双击或按 E 原地改错字、C / ⌘⇧C 快捷复制与发言人批量改名。'
+        : 'Draggable translucent pill with live subtitles and quick notes; main window & overlay support Newest-First order, E-key inline transcript correction, and batch speaker renaming.',
     },
     {
       icon: ShieldCheck,
-      title: zh ? '零遥测 · 纯本地数据主权' : 'Zero Telemetry · 100% Local Data',
+      title: zh ? '多语音引擎 + 纯本地零遥测' : 'Flexible STT & Zero-Telemetry Local Privacy',
       desc: zh
-        ? '内置 node:sqlite + FTS5 全文搜索数据库，所有 API Key 经系统钥匙串 / Windows DPAPI 加密，无任何分析埋点或第三方云端绑定。'
-        : 'Built-in node:sqlite FTS5 database, OS Keychain / DPAPI encrypted keys, zero analytics SDKs, and fully auditable source.',
+        ? '支持 Apple Speech 离线、自建 FunASR (HTTP)、Qwen / Whisper / Deepgram；数据全存本机 node:sqlite + FTS5，密钥系统钥匙串加密，零埋点。'
+        : 'Supports Apple Speech, self-hosted FunASR, Qwen, Whisper, Groq, and Deepgram. Local node:sqlite FTS5 storage, OS-encrypted keys, and zero telemetry.',
     },
     {
       icon: Lock,
-      title: zh ? '中英双语 & 浅/深色外观' : 'Bilingual & Light/Dark Themes',
+      title: zh ? '中英双语 & 浅/深色薰衣草外观' : 'Bilingual & Light/Dark Lavender Themes',
       desc: zh
-        ? '精致薰衣草浅色 / 深色 / 跟随系统外观，完整简体中文与 English 界面切换，开箱即用。'
-        : 'Refined Lavender Light, Dark, and System themes with instant Chinese and English interface switching.',
+        ? '精致薰衣草浅色 / 深色 / 跟随系统三态切换，完整简体中文与 English 实时切换，支持 Markdown / PDF / TXT / JSON 一键导出。'
+        : 'Refined Lavender Light, Dark, and System themes with instant English / Chinese switching and one-click Markdown, PDF, TXT, and JSON export.',
     },
   ];
 

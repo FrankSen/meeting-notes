@@ -213,6 +213,8 @@ export interface MeetingSummaryV3 {
   // Additive render/export helpers:
   noteBlocks?: NoteBlock[];
   recipes?: Record<string, string>;
+  /** 3-4 meeting-specific follow-up questions generated alongside the summary. */
+  suggestedQuestions?: string[];
 }
 
 export interface ValidationResult<T> {

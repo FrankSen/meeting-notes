@@ -26,50 +26,58 @@ export interface ReleaseInfo {
 }
 
 export const FALLBACK_RELEASE: ReleaseInfo = {
-  tag: 'v1.1.2',
-  publishedAt: '2026-12-15',
-  releaseUrl: `${GITHUB_RELEASES_URL}/tag/v1.1.2`,
+  tag: 'v1.2.0',
+  publishedAt: '2026-12-18',
+  releaseUrl: `${GITHUB_RELEASES_URL}/tag/v1.2.0`,
   macArm64: {
-    name: 'MeetingNotes-1.1.2-arm64.dmg',
-    url: `${GITHUB_RELEASES_URL}/download/v1.1.2/MeetingNotes-1.1.2-arm64.dmg`,
-    sizeBytes: 136222648,
+    name: 'MeetingNotes-1.2.0-arm64.dmg',
+    url: `${GITHUB_RELEASES_URL}/download/v1.2.0/MeetingNotes-1.2.0-arm64.dmg`,
+    sizeBytes: 136263731,
   },
   winInstaller: {
-    name: 'MeetingNotes-Setup-1.1.2-win-x64.exe',
-    url: `${GITHUB_RELEASES_URL}/download/v1.1.2/MeetingNotes-Setup-1.1.2-win-x64.exe`,
-    sizeBytes: 113810763,
+    name: 'MeetingNotes-Setup-1.2.0-win-x64.exe',
+    url: `${GITHUB_RELEASES_URL}/download/v1.2.0/MeetingNotes-Setup-1.2.0-win-x64.exe`,
+    sizeBytes: 113838259,
   },
   winPortable: {
-    name: 'MeetingNotes-1.1.2-win-x64.zip',
-    url: `${GITHUB_RELEASES_URL}/download/v1.1.2/MeetingNotes-1.1.2-win-x64.zip`,
-    sizeBytes: 147002416,
+    name: 'MeetingNotes-1.2.0-win-x64.zip',
+    url: `${GITHUB_RELEASES_URL}/download/v1.2.0/MeetingNotes-1.2.0-win-x64.zip`,
+    sizeBytes: 147035689,
   },
   highlightsEn: [
     {
-      title: 'Auto-Summarize on Recording Stop & Auto Meeting Title Naming',
-      detail: 'Stopping a recording from any entry point (main window, overlay, global shortcut, or tray) automatically generates a summary with your default template and updates the sidebar title.',
+      title: 'Blazing-Fast Single-Pass Summary Pipeline & Parallel Chunking',
+      detail: 'Enabled true 24K long-context single-pass extraction (eliminating redundant serial polish round-trips), bounded parallel chunking for marathon meetings, CJK-aware token estimation, native JSON mode, and Gemini 2.5 fast extraction.',
     },
     {
-      title: 'Inline Meeting Title Editing in Left Sidebar',
-      detail: 'Edit any meeting title directly from the left history list via the hover edit button or double-click, with IME-safe Enter confirmation and instant sync with the detail view.',
+      title: '3-Column Workspace & Streaming AI Meeting Copilot with Cross-Meeting Memory',
+      detail: 'Collapsible meeting list + center workspace + right streaming AI Q&A sidebar with Suggested Questions, one-click Mind Map, Key Insights, Follow-up Brief, SQLite-persisted chat, and Cross-Meeting Memory across past meetings.',
     },
     {
-      title: 'Hardened Summary Pipeline & OpenAI-Compatible Gateway Fixes',
-      detail: 'Fixed missing-transcript retry bugs, added automatic retry without temperature for reasoning models, supported array content blocks, raised extraction timeout to 120s, and surfaced clear failure diagnostics.',
+      title: 'Interactive Mind Map / Viewpoint Tree, Chapters Timeline, Inline Editing & Bilingual Translation',
+      detail: 'Upgraded to 5 views (Summary, Mind Map / Viewpoint Tree, Chapters, Transcript, Notes), added inline summary editing, clickable action checkboxes, timestamp evidence jumps, and one-click side-by-side EN/ZH translation.',
+    },
+    {
+      title: 'Smart Transcript Paragraphs, Newest-First Sorting, Inline Correction & Local Audio Playback',
+      detail: 'Auto-merges chopped same-speaker fragments into readable paragraphs, adds Newest-First sorting (main window + overlay), double-click / E-key inline transcript correction, C / ⌘⇧C copy shortcuts, batch speaker renaming, and a local WAV speed/seek audio player.',
     },
   ],
   highlightsZh: [
     {
-      title: '录音结束自动按默认模板总结，并自动更新会议主题',
-      detail: '无论通过主窗口、悬浮窗、全局快捷键还是系统托盘结束录音，均会自动按默认模板生成结构化纪要，并自动将左侧默认时间戳标题更新为会议主题。',
+      title: '会后推理全链路提速：单次长上下文直出 + 超长会议并发分片',
+      detail: '启用云端 24K 单次直出策略并消除冗余二次串行润色，超长会议改用有界并发提炼；修正中文 Token 估算、开启原生 JSON 模式与 Gemini 2.5 极速提取，显著缩短会后等待时间。',
     },
     {
-      title: '左侧会议列表支持直接编辑会议主题',
-      detail: '左侧历史记录悬停新增编辑按钮（同时支持双击标题），兼容中文输入法回车选词，修改后实时同步至详情页且不会被后续重跑覆盖。',
+      title: '三栏可折叠布局 + 右侧流式 AI 会议助手（支持跨会记忆）',
+      detail: '新增可折叠右侧 AI 问答栏，集成「思维导图 / 关键洞察 / 会后简报」快捷卡、随纪要自动生成的「猜你想问」、流式打字机作答与 SQLite 持久化，并支持开启「跨会记忆」联动检索本机历史会议对比进展。',
     },
     {
-      title: '修复会议总结失效与 OpenAI 兼容模型适配加固',
-      detail: '彻底修复首轮请求失败后重试漏传原文导致输出「未提供原文」的缺陷；自动兼容拒绝 temperature 参数的推理模型与数组格式响应，延长提炼超时至 120s 并清晰展示真实报错。',
+      title: '交互式思维导图 / 观点树、章节时间线、纪要在线编辑与一键双语翻译',
+      detail: '升级 5 视图导航（纪要 / 思维导图 / 章节 / 转写 / 笔记），支持纪要所见即所得在线编辑、真实可勾选待办、点击时间戳直达原文，以及顶部一键中英双语对照翻译。',
+    },
+    {
+      title: '转写智能合并段落、最新置顶排序、原地纠错快捷键与本地音频倍速回放',
+      detail: '默认将同一发言人碎片断句智能合并为自然段落，主界面与悬浮窗同步支持「最新在顶 / 从早到晚」切换、双击或按 E 修改错字、C / ⌘⇧C 快捷复制、发言人一键批量改名，以及纯本地双路 WAV 录音倍速/跳播播放器。',
     },
   ],
 };

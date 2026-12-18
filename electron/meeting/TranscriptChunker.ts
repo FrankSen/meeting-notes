@@ -7,13 +7,28 @@ export interface TranscriptChunkerOptions {
   shortTranscriptThresholdTokens?: number;
 }
 
-const DEFAULT_CHUNK_TARGET_TOKENS = 3000;
-const DEFAULT_OVERLAP_TARGET_TOKENS = 300;
+const DEFAULT_CHUNK_TARGET_TOKENS = 4200;
+const DEFAULT_OVERLAP_TARGET_TOKENS = 250;
 const DEFAULT_SHORT_THRESHOLD_TOKENS = 1500;
 const CHARS_PER_TOKEN = 4;
+const CJK_CHAR_RE = /[\u3400-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/g;
+
+/**
+ * Estimates LLM token count accurately across both CJK and Latin scripts.
+ * CJK characters average ~0.85 tokens each in modern BPE tokenizers, whereas
+ * Latin text averages ~4 characters per token.
+ */
+export function estimateTokenCount(text: string): number {
+  const s = text || '';
+  if (!s) return 0;
+  const cjkMatches = s.match(CJK_CHAR_RE);
+  const cjkCount = cjkMatches ? cjkMatches.length : 0;
+  const nonCjkCount = s.length - cjkCount;
+  return Math.ceil(cjkCount * 0.85 + nonCjkCount / CHARS_PER_TOKEN);
+}
 
 function tokenEstimate(text: string): number {
-  return Math.ceil((text || '').length / CHARS_PER_TOKEN);
+  return estimateTokenCount(text);
 }
 
 export class TranscriptChunker {

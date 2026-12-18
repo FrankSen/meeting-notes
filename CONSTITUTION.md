@@ -48,7 +48,7 @@
 | **中文会议模板与总结** | 所有内置会议纪要模板（名称、分组、场景说明、章节标题）与默认总结输出须采用自然规范的**中文表述**，并由 V3 总结管线输出结构化纪要。 |
 | **跨平台零原生 C++ 依赖** | 数据库必须使用 Electron 内置 `node:sqlite` + FTS5，**禁止重新引入 `better-sqlite3` 等需跨平台编译 `.node` 的 C++ 依赖**；macOS 音频使用零 Xcode 依赖的 Swift 助手，Windows 使用 Chromium 内置 WASAPI Loopback。 |
 | **macOS & Windows 品牌图标** | 严禁出现默认 Electron 图标或 Dock 显示 `"Electron"`：<br>• `electron/main.ts` 设置 `app.setName('MeetingNotes')`、`app.setAppUserModelId` 及 macOS `app.dock.setIcon`；<br>• `WindowController.ts` 传入 `icon`；<br>• `package.json` 与 `scripts/package-win.mjs` 分别绑定 `build/icon.icns` 与 `build/icon.ico`，Windows 打包必须使用 **`signExecutable: false`**（禁止使用会跳过图标写入的 `signAndEditExecutable: false`）；<br>• 打包日志中**不得出现 `default Electron icon is used`** 警告。 |
-| **官网布局与版本一致** | 官网首屏需保持宽幅容器（`max-w-[1320px]`）与充足高度及天空留白，山峦轮廓置于下半区避免遮挡标题与正文；官网版本与下载链接必须与最新 Release 一致，并具备版本防回退保护与浏览器 Favicon。 |
+| **官网布局、内容与版本一致** | 官网首屏需保持宽幅容器（`max-w-[1320px]`）与充足高度及天空留白，山峦轮廓置于下半区避免遮挡标题与正文；**每次发版必须同步更新官网**：更新 `website/src/data/releases.ts`（版本、日期、链接、产物精确体积及最新中英文 `highlightsEn`/`highlightsZh`），涉及核心新能力时同步更新 `website/src/App.tsx` 功能特性卡片与双语 README，确保官网与最新 Release 100% 一致并具备版本防回退保护与浏览器 Favicon。 |
 | **双语文档与 Release 说明** | `README.md`（英文默认）与 `README.zh-CN.md`（简体中文）保持双向互换，并附最新真实截图与 Badges；GitHub Release 说明**默认使用英文**，底部附 `<details>` 折叠中文说明（官网下载区更新日志卡片同样默认英文并支持 `English / 中文` 切换）。 |
 
 ---
@@ -110,7 +110,9 @@ npm run version:bump -- sync-sizes
 
 发布新版本时必须严格按以下顺序执行，**并在第 5 步前获得负责人明确确认**：
 
-1. **统一升级版本号**：运行 `npm run version:bump -- <patch|minor|major|X.Y.Z>`。
+1. **统一升级版本号并同步更新官网与双语文档**：
+   - 运行 `npm run version:bump -- <patch|minor|major|X.Y.Z>`；
+   - **【强制】更新官网发布记录与特性展示**：更新 `website/src/data/releases.ts` 中的中英文更新亮点（`highlightsEn` / `highlightsZh`），涉及核心新特性时同步更新 `website/src/App.tsx` 特性卡片以及 `README.md` / `README.zh-CN.md`。
 2. **全量构建与静态审计**：
    ```bash
    npm run typecheck
@@ -128,4 +130,4 @@ npm run version:bump -- sync-sizes
 5. **【必须】向负责人汇报并请求确认**：列出改动清单、版本号、变更文件及验证结果，获得明确批准后方可继续。
 6. **提交并推送源码与 Tag**：使用 SSH 通道（`git@github.com:FrankSen/meeting-notes.git`）推送 `main` 与 `vX.Y.Z` Tag。
 7. **创建 GitHub Release 并上传安装包**：Release 说明遵循「**英文默认 + 折叠中文**」，通过 `gh release create` 上传 `.dmg`、`Setup.exe`、`.zip` 三个安装包。
-8. **部署官网至 `gh-pages`**：在 Release 创建完成后运行 `npm run website:deploy`，确保官网与最新 Release 版本 100% 同步。
+8. **【强制】部署官网至 `gh-pages`**：在 Release 创建完成后运行 `npm run website:deploy`，确保官网版本号、中英文更新日志、功能特性说明与最新 Release 安装包 100% 同步上线。

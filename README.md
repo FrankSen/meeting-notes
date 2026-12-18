@@ -80,10 +80,11 @@
 
 | Capability | What MeetingNotes Provides |
 | :--- | :--- |
-| **Driverless Dual-Channel Audio** | **macOS**: Native Swift CoreAudio Process Tap + `AVAudioEngine` (no BlackHole/Loopback required).<br>**Windows**: Built-in Chromium WASAPI Loopback (`audio: 'loopback'`) + microphone capture.<br>Separates **Me** vs **Other** automatically with built-in Chinese/English speaker echo suppression. |
+| **Driverless Dual-Channel Audio &amp; Local Playback** | **macOS**: Native Swift CoreAudio Process Tap + `AVAudioEngine` (no BlackHole/Loopback required).<br>**Windows**: Built-in Chromium WASAPI Loopback (`audio: 'loopback'`) + microphone capture.<br>Auto-merges fragmented sentences into readable paragraphs, supports Newest-First sorting, inline correction (`E` / double-click), quick copy (`C` / `⌘⇧C`), batch speaker renaming, and seekable local WAV playback with variable speeds (`0.75x–2.0x`). |
 | **Flexible &amp; Transparent STT** | On-device **Apple Speech** (macOS 26+), **Custom / FunASR (HTTP)**, **Alibaba Qwen ASR**, **OpenAI Whisper / Realtime**, **Groq Whisper**, and **Deepgram Nova-3**. Displays every active request URL and supports custom endpoints. |
-| **Grounded V3 Summary Pipeline** | Automatic normalization, chunking, structured extraction, deduplication reducer, and constrained prose polish. Includes **27 structured templates** across 7 categories with Markdown, PDF, TXT, and JSON export. |
-| **Floating Pill &amp; Tray Workflow** | Compact floating pill, expandable live transcript + quick note input, one-click **Hide**, customizable global shortcuts, and system tray controls. |
+| **Fast V3 Summary, Mind Map &amp; Chapters** | Single-pass 24K long-context extraction + bounded parallel chunking for ultra-fast summaries. Includes **27 structured templates**, interactive **Mind Map / Viewpoint Tree**, **Chapters &amp; Timeline**, inline summary editing, clickable action checkboxes, timestamp evidence jumps, and one-click **EN/ZH Bilingual Translation**. |
+| **Streaming AI Copilot &amp; Cross-Meeting Memory** | Collapsible 3-column workspace with a right-hand streaming AI assistant featuring auto-generated **Suggested Questions**, one-click **Mind Map / Key Insights / Follow-up Brief**, SQLite-persisted chat, and **Cross-Meeting Memory** across past local meetings. |
+| **Floating Pill &amp; Tray Workflow** | Compact floating pill, expandable live transcript (with smart merge &amp; newest-first toggle) + quick note input, one-click **Hide**, customizable global shortcuts, and system tray controls. |
 | **True Local-First Privacy** | Built-in Node 24 / Electron 43 `node:sqlite` + FTS5 (zero native C++ `.node` binaries), OS-encrypted API keys via `safeStorage` (macOS Keychain / Windows DPAPI), **zero telemetry**, and automated `audit:privacy` scanning. |
 | **Bilingual &amp; Adaptive Themes** | Instant **English / 简体中文** UI switching and **Light / Dark / System** Lavender themes. |
 

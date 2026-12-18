@@ -1,4 +1,6 @@
 import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, shell, systemPreferences } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
 import { listAudioDevices } from '../audio/AudioDeviceService';
 import { readAppleSpeechLocales } from '../audio/AppleSpeechSTT';
 import { pcm16kToWav } from '../audio/CloudSttProviders';
@@ -6,8 +8,11 @@ import { resolveSttEndpoint } from '../audio/sttEndpoints';
 import { RecordingSessionManager } from '../audio/RecordingSessionManager';
 import { MeetingDatabase } from '../db/MeetingDatabase';
 import { LLMClient } from '../llm/LLMClient';
-import { listNoteTemplates } from '../meeting/MeetingSummaryPipeline';
+import { listNoteTemplates, renderSummaryMarkdown } from '../meeting/MeetingSummaryPipeline';
 import { MeetingSummaryService } from '../meeting/MeetingSummaryService';
+import { MeetingQaService } from '../meeting/MeetingQaService';
+import { MeetingTranslateService, type TranslateTargetLang } from '../meeting/MeetingTranslateService';
+import type { QaActionType } from '../db/MeetingDatabase';
 import { buildExportText, exportMeetingToFile, type ExportFormat } from '../meeting/exporter';
 import { CredentialsStore, type CredentialKey } from '../security/CredentialsStore';
 import { SettingsStore, type AppSettings } from '../security/SettingsStore';
@@ -175,6 +180,9 @@ export function registerIpcHandlers(): void {
   const winCtrl = WindowController.getInstance();
   const summaryService = MeetingSummaryService.getInstance();
   summaryService.setBroadcaster(broadcast);
+  const qaService = MeetingQaService.getInstance();
+  qaService.setBroadcaster(broadcast);
+  const translateService = MeetingTranslateService.getInstance();
 
   recorder.on('state', (state) => broadcast('recording:state', state));
   recorder.on('level', (level) => broadcast('recording:level', level));
@@ -329,10 +337,46 @@ export function registerIpcHandlers(): void {
   });
 
   ipcMain.handle('meetings:delete', (_e, id: string) => {
+    const existing = db.getMeeting(id);
     const ok = db.deleteMeeting(id);
+    if (ok && existing?.audioPath && /^[a-zA-Z0-9_-]+\.wav$/.test(existing.audioPath)) {
+      const fullPath = path.join(app.getPath('userData'), 'recordings', existing.audioPath);
+      try {
+        fs.rmSync(fullPath, { force: true });
+      } catch {
+        // ignore cleanup errors
+      }
+    }
     if (ok) broadcast('meetings:updated', null);
     return ok;
   });
+
+  ipcMain.handle(
+    'meetings:rename-speaker',
+    (_e, params: { meetingId: string; oldLabel: string; newLabel: string }) => {
+      const updatedCount = db.renameSpeakerLabel(params.meetingId, params.oldLabel, params.newLabel);
+      if (updatedCount > 0) broadcast('meetings:updated', params.meetingId);
+      return { ok: true, updatedCount };
+    },
+  );
+
+  ipcMain.handle(
+    'meetings:update-segment',
+    (_e, params: { meetingId: string; segmentIds: number[]; text: string }) => {
+      const updated = db.updateTranscriptSegments(params.meetingId, params.segmentIds, params.text);
+      if (updated) broadcast('meetings:updated', params.meetingId);
+      return { ok: Boolean(updated), segment: updated };
+    },
+  );
+
+  ipcMain.handle(
+    'meetings:delete-segments',
+    (_e, params: { meetingId: string; segmentIds: number[] }) => {
+      const deletedCount = db.deleteTranscriptSegments(params.meetingId, params.segmentIds);
+      if (deletedCount > 0) broadcast('meetings:updated', params.meetingId);
+      return { ok: deletedCount > 0, deletedCount };
+    },
+  );
 
   // ── Summarization & Templates ──────────────────────────────────────────
   ipcMain.handle('summary:templates', () => listNoteTemplates());
@@ -344,6 +388,70 @@ export function registerIpcHandlers(): void {
       autoTrigger: false,
     });
   });
+
+  ipcMain.handle(
+    'summary:toggle-action',
+    (_e, params: { meetingId: string; summaryId: string; index: number; status: 'open' | 'done' }) => {
+      const meeting = db.getMeeting(params.meetingId);
+      const summaries = db.getSummaries(params.meetingId);
+      const target = summaries.find((s) => s.id === params.summaryId) ?? summaries[0];
+      if (!meeting || !target) return null;
+      try {
+        const parsed = JSON.parse(target.summaryJson);
+        if (!Array.isArray(parsed?.actionItems) || !parsed.actionItems[params.index]) return null;
+        parsed.actionItems[params.index].status = params.status;
+        const settings = SettingsStore.getInstance().getAll();
+        const markdown = renderSummaryMarkdown(parsed, meeting, settings.summaryLanguage);
+        const updated = db.updateSummaryJson(target.id, JSON.stringify(parsed), markdown);
+        if (updated) broadcast('meetings:updated', meeting.id);
+        return updated;
+      } catch {
+        return null;
+      }
+    },
+  );
+
+  ipcMain.handle(
+    'summary:update',
+    (_e, params: { meetingId: string; summaryId: string; summaryJson: string }) => {
+      const meeting = db.getMeeting(params.meetingId);
+      const summaries = db.getSummaries(params.meetingId);
+      const target = summaries.find((s) => s.id === params.summaryId) ?? summaries[0];
+      if (!meeting || !target) return null;
+      try {
+        const parsed = JSON.parse(params.summaryJson);
+        const settings = SettingsStore.getInstance().getAll();
+        const overview = typeof parsed?.overview === 'string' ? parsed.overview.trim() : target.overview;
+        const markdown = renderSummaryMarkdown(parsed, meeting, settings.summaryLanguage);
+        const updated = db.updateSummaryJson(target.id, JSON.stringify(parsed), markdown, overview);
+        if (updated) broadcast('meetings:updated', meeting.id);
+        return updated;
+      } catch {
+        return null;
+      }
+    },
+  );
+
+  // ── Meeting Q&A Copilot & Translation ──────────────────────────────────
+  ipcMain.handle('qa:list', (_e, meetingId: string) => qaService.getMessages(meetingId));
+
+  ipcMain.handle(
+    'qa:ask',
+    async (_e, params: { meetingId: string; question: string; actionType?: QaActionType; includeHistory?: boolean }) => {
+      return qaService.ask(params);
+    },
+  );
+
+  ipcMain.handle('qa:abort', (_e, meetingId: string) => qaService.abort(meetingId));
+
+  ipcMain.handle('qa:clear', (_e, meetingId: string) => qaService.clearMessages(meetingId));
+
+  ipcMain.handle(
+    'summary:translate',
+    async (_e, params: { meetingId: string; targetLang: TranslateTargetLang }) => {
+      return translateService.translateMeeting(params);
+    },
+  );
 
   // ── Export & Clipboard ─────────────────────────────────────────────────
   ipcMain.handle(

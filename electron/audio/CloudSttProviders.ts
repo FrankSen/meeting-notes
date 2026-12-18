@@ -98,8 +98,8 @@ export class WhisperRestSTT extends EventEmitter implements SttProvider {
       this.chunks.push(Buffer.from(pcm16k));
       this.totalBytes += pcm16k.length;
     }
-    // Max 12 seconds per utterance (~384 KB at 16kHz 16-bit mono)
-    if (this.totalBytes >= 16000 * 2 * 12) {
+    // Hard ceiling 18 seconds (~576 KB at 16kHz 16-bit mono); soft-cut prefers a brief pause after 12s
+    if (this.totalBytes >= 16000 * 2 * 18) {
       this.checkFlush(true);
     }
   }
@@ -124,7 +124,9 @@ export class WhisperRestSTT extends EventEmitter implements SttProvider {
       return;
     }
     const silentMs = Date.now() - this.lastSpeechAt;
-    if (!force && silentMs < 900) return;
+    const pastSoftLimit = this.totalBytes >= 16000 * 2 * 12;
+    const silenceThreshold = pastSoftLimit ? 320 : 1100;
+    if (!force && silentMs < silenceThreshold) return;
 
     const pcm = Buffer.concat(this.chunks);
     this.chunks = [];

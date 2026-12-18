@@ -206,10 +206,10 @@ export class WindowController {
     const isMac = process.platform === 'darwin';
 
     const win = new BrowserWindow({
-      width: 1180,
-      height: 780,
-      minWidth: 880,
-      minHeight: 600,
+      width: 1280,
+      height: 800,
+      minWidth: 920,
+      minHeight: 620,
       title: 'MeetingNotes',
       icon: path.join(__dirname, 'app-icon.png'),
       backgroundColor: isDark ? '#1E1E21' : '#F2F2F7',

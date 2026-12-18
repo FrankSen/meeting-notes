@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Mic,
   Settings,
@@ -16,6 +16,7 @@ import type {
   MeetingListItem,
   MeetingRecord,
   MeetingSummaryRecord,
+  QaActionType,
   RecordingState,
   SummaryProgress,
   TemplateInfo,
@@ -25,6 +26,7 @@ import { TitleBar } from './components/TitleBar';
 import { SettingsModal } from './components/SettingsModal';
 import { ImportTranscriptModal } from './components/ImportTranscriptModal';
 import { MeetingDetailView } from './components/MeetingDetailView';
+import { MeetingQaPanel } from './components/MeetingQaPanel';
 import { useI18n } from './i18n';
 
 export default function App() {
@@ -55,6 +57,11 @@ export default function App() {
   const [startError, setStartError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [qaOpen, setQaOpen] = useState(true);
+  const [qaUserToggled, setQaUserToggled] = useState(false);
+  const [pendingQaPrompt, setPendingQaPrompt] = useState<{ id: number; text: string; actionType?: QaActionType } | null>(null);
+  const [jumpToTimestamp, setJumpToTimestamp] = useState<{ ms: number; seq: number } | null>(null);
 
   // Inline title editing in left sidebar
   const [editingMeetingId, setEditingMeetingId] = useState<string | null>(null);
@@ -288,6 +295,119 @@ export default function App() {
     }
   };
 
+  const handleToggleActionItem = async (summaryId: string, index: number, status: 'open' | 'done') => {
+    if (!detail) return;
+    const updated = await window.meetingApi.toggleActionItem({
+      meetingId: detail.meeting.id,
+      summaryId,
+      index,
+      status,
+    });
+    if (updated) {
+      setDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              summaries: prev.summaries.map((s) => (s.id === updated.id ? updated : s)),
+            }
+          : prev,
+      );
+    }
+  };
+
+  const handleUpdateSummary = async (summaryId: string, summaryJson: string) => {
+    if (!detail) return;
+    const updated = await window.meetingApi.updateSummary({
+      meetingId: detail.meeting.id,
+      summaryId,
+      summaryJson,
+    });
+    if (updated) {
+      setDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              summaries: prev.summaries.map((s) => (s.id === updated.id ? updated : s)),
+            }
+          : prev,
+      );
+    }
+  };
+
+  const handleRenameSpeaker = async (oldLabel: string, newLabel: string) => {
+    if (!detail) return;
+    const res = await window.meetingApi.renameSpeakerLabel({
+      meetingId: detail.meeting.id,
+      oldLabel,
+      newLabel,
+    });
+    if (res.ok && res.updatedCount > 0) {
+      await loadDetail(detail.meeting.id);
+    }
+  };
+
+  const handleUpdateTranscriptSegment = async (segmentIds: number[], text: string) => {
+    if (!detail) return;
+    const res = await window.meetingApi.updateTranscriptSegment({
+      meetingId: detail.meeting.id,
+      segmentIds,
+      text,
+    });
+    if (res.ok) {
+      await loadDetail(detail.meeting.id);
+    }
+  };
+
+  const handleDeleteTranscriptSegments = async (segmentIds: number[]) => {
+    if (!detail) return;
+    const res = await window.meetingApi.deleteTranscriptSegments({
+      meetingId: detail.meeting.id,
+      segmentIds,
+    });
+    if (res.ok) {
+      await loadDetail(detail.meeting.id);
+    }
+  };
+
+  const isSelectedRecording = Boolean(
+    detail && recordingState.status !== 'idle' && recordingState.meetingId === detail.meeting.id,
+  );
+
+  const activeSuggestedQuestions = useMemo(() => {
+    const rawJson = detail?.summaries?.[0]?.summaryJson;
+    if (!rawJson) return [];
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed?.suggestedQuestions)) {
+        return parsed.suggestedQuestions
+          .filter((q: unknown) => typeof q === 'string' && q.trim())
+          .slice(0, 4);
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  }, [detail?.summaries]);
+
+  const effectiveQaVisible = Boolean(
+    detail && !isSelectedRecording && (qaUserToggled ? qaOpen : detail.summaries.length > 0 || detail.segments.length > 0),
+  );
+
+  const handleToggleQa = () => {
+    setQaUserToggled(true);
+    setQaOpen((prev) => (qaUserToggled ? !prev : !effectiveQaVisible));
+  };
+
+  const handleAskAiFromDetail = (question: string, actionType?: QaActionType) => {
+    setQaUserToggled(true);
+    setQaOpen(true);
+    setPendingQaPrompt({ id: Date.now(), text: question, actionType });
+  };
+
+  const handleJumpToTimestamp = (elapsedMs: number) => {
+    setJumpToTimestamp((prev) => ({ ms: elapsedMs, seq: (prev?.seq ?? 0) + 1 }));
+  };
+
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[var(--bg-main)] text-[var(--text-primary)] select-none">
       {/* Unified Title Bar (macOS traffic lights / Windows custom controls) */}
@@ -295,8 +415,9 @@ export default function App() {
 
       {/* Workspace Body */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* Left Sidebar */}
-        <aside className="w-72 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col">
+        {/* Left Sidebar (collapsible for wider reading + Q&A canvas) */}
+        {!sidebarCollapsed && (
+        <aside className="w-64 xl:w-72 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col">
           {/* Action Buttons */}
           <div className="p-3.5 space-y-2.5">
             <button
@@ -479,27 +600,56 @@ export default function App() {
             </button>
           </div>
         </aside>
+        )}
 
-        {/* Main Workspace */}
-        <main className="flex-1 flex flex-col min-w-0 select-text">
+        {/* Main Workspace (Center Detail + Right AI Q&A Copilot) */}
+        <main className="flex-1 flex min-w-0 select-text overflow-hidden">
           {detail ? (
-            <MeetingDetailView
-              meeting={detail.meeting}
-              segments={detail.segments}
-              summaries={detail.summaries}
-              templates={templates}
-              recordingState={recordingState}
-              audioLevels={audioLevels}
-              interims={interims}
-              summaryProgress={summaryProgress}
-              onPause={() => void window.meetingApi.pauseRecording()}
-              onResume={() => void window.meetingApi.resumeRecording()}
-              onStop={() => void handleStopRecording()}
-              onUpdateMeeting={handleUpdateMeeting}
-              onGenerateSummary={handleGenerateSummary}
-              generating={Boolean(generatingIds[detail.meeting.id])}
-              summaryError={summaryErrors[detail.meeting.id] ?? null}
-            />
+            <>
+              <MeetingDetailView
+                meeting={detail.meeting}
+                segments={detail.segments}
+                summaries={detail.summaries}
+                templates={templates}
+                recordingState={recordingState}
+                audioLevels={audioLevels}
+                interims={interims}
+                summaryProgress={summaryProgress}
+                onPause={() => void window.meetingApi.pauseRecording()}
+                onResume={() => void window.meetingApi.resumeRecording()}
+                onStop={() => void handleStopRecording()}
+                onUpdateMeeting={handleUpdateMeeting}
+                onGenerateSummary={handleGenerateSummary}
+                onToggleActionItem={handleToggleActionItem}
+                onUpdateSummary={handleUpdateSummary}
+                onRenameSpeaker={handleRenameSpeaker}
+                onUpdateTranscriptSegment={handleUpdateTranscriptSegment}
+                onDeleteTranscriptSegments={handleDeleteTranscriptSegments}
+                generating={Boolean(generatingIds[detail.meeting.id])}
+                summaryError={summaryErrors[detail.meeting.id] ?? null}
+                sidebarCollapsed={sidebarCollapsed}
+                onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
+                qaOpen={effectiveQaVisible}
+                onToggleQa={handleToggleQa}
+                onAskAi={handleAskAiFromDetail}
+                jumpToTimestamp={jumpToTimestamp}
+              />
+
+              {effectiveQaVisible && (
+                <MeetingQaPanel
+                  meetingId={detail.meeting.id}
+                  hasContent={
+                    detail.segments.length > 0 ||
+                    detail.summaries.length > 0 ||
+                    Boolean(detail.meeting.userNotes?.trim())
+                  }
+                  suggestedQuestions={activeSuggestedQuestions}
+                  pendingPrompt={pendingQaPrompt}
+                  onJumpToTimestamp={handleJumpToTimestamp}
+                  onClose={handleToggleQa}
+                />
+              )}
+            </>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
               <div className="settings-card p-10 max-w-lg w-full space-y-5">

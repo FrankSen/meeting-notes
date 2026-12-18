@@ -59,6 +59,7 @@ export interface AppSettings {
   captureSystemAudio: boolean;
   captureMicrophone: boolean;
   echoGuardEnabled: boolean;
+  saveMeetingAudio: boolean;
 
   // Speech-to-Text
   sttProvider: SttProviderType;
@@ -111,6 +112,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   captureSystemAudio: true,
   captureMicrophone: true,
   echoGuardEnabled: true,
+  saveMeetingAudio: true,
 
   sttProvider: process.platform === 'darwin' ? 'apple-speech' : 'openai-whisper',
   sttLanguage: 'auto',

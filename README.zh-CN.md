@@ -80,10 +80,11 @@
 
 | 模块 | 能力说明 |
 | :--- | :--- |
-| **无驱动双路音频采集** | **macOS**：零 Xcode 依赖的原生 Swift CoreAudio Process Tap + `AVAudioEngine`（无需 BlackHole / Loopback）。<br>**Windows**：内置 Chromium WASAPI Loopback（`audio: 'loopback'`）+ 麦克风采集，开箱即用。<br>自动分离「我」与「对方」，内置中英文扬声器回声抑制（Echo Guard）。 |
+| **无驱动双路采集与本地倍速回放** | **macOS**：零 Xcode 依赖的原生 Swift CoreAudio Process Tap + `AVAudioEngine`（无需 BlackHole / Loopback）。<br>**Windows**：内置 Chromium WASAPI Loopback（`audio: 'loopback'`）+ 麦克风采集，开箱即用。<br>支持智能合并自然段落、最新在顶 / 从早到晚排序、双击或按 `E` 原地改错字、`C` / `⌘⇧C` 快捷复制、发言人一键批量改名，以及纯本地 WAV 录音倍速（`0.75x–2.0x`）跳播播放器。 |
 | **多语音引擎 + 自建 FunASR** | 支持 **Apple Speech**（macOS 26+ 免费离线）、**自定义 / FunASR (HTTP)**、**阿里云 Qwen ASR**、**OpenAI Whisper / Realtime**、**Groq Whisper**、**Deepgram Nova-3**。每个引擎均直接展示实际请求地址并支持自定义覆盖。 |
-| **V3 结构化中文总结管线** | 清洗 → 分块 → 结构化要点提炼 → 去重归约 → 防幻觉约束润色。内置 **7 大分类 27 套全中文会议模板**，一键导出 Markdown / PDF / TXT / JSON。 |
-| **悬浮窗最小化与一键隐藏** | 迷你毛玻璃悬浮胶囊、展开实时字幕与时间戳批注输入、一键隐藏、自定义全局快捷键、macOS 菜单栏 / Windows 托盘常驻控制。 |
+| **极速单次直出总结、思维导图与章节** | 启用 24K 单次长上下文直出 + 超长会议并发分片大幅提速；内置 **27 套全中文会议模板**、交互式 **思维导图 / 观点树**、**章节时间线**、纪要所见即所得在线编辑、可勾选待办、原文时间戳溯源与一键 **中英双语对照翻译**。 |
+| **流式 AI 会议助手 & 跨会记忆问答** | 可折叠三栏工作台右侧常驻流式 AI 助手：提供「思维导图 / 关键洞察 / 会后简报」快捷卡、随纪要生成的「猜你想问」、SQLite 持久化多轮对话，以及可联动检索本机历史会议的 **跨会记忆问答**。 |
+| **悬浮窗最小化与一键隐藏** | 迷你毛玻璃悬浮胶囊、展开实时字幕（支持智能合并、最新置顶与悬停复制）及时间戳批注输入、一键隐藏、自定义全局快捷键、macOS 菜单栏 / Windows 托盘常驻控制。 |
 | **纯本地隐私与零遥测** | 基于 Electron 43 / Node 24 内置 `node:sqlite` + FTS5（**零原生 C++ `.node` 编译依赖**）；API 密钥通过 `safeStorage`（macOS Keychain / Windows DPAPI）加密存储；内置 `audit:privacy` 自动化隐私审计。 |
 | **双语界面与浅/深色外观** | 支持 **简体中文 / English** 实时切换，默认浅色薰衣草主题，支持 **浅色 / 深色 / 跟随系统**。 |
 

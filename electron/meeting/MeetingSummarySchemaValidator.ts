@@ -66,6 +66,19 @@ export class MeetingSummarySchemaValidator {
       importantQuotes: sanitizeEvidenceArray(raw.importantQuotes, 12),
       modeSpecificFindings: sanitizeFindings(raw.modeSpecificFindings, opts?.allowedSectionTitles),
       sourceQualityWarnings: sanitizeStringArray(raw.sourceQualityWarnings, 12),
+      ...(typeof raw.title === 'string' && cleanString(raw.title) ? { title: cleanString(raw.title).slice(0, 80) } : {}),
+      ...(() => {
+        const rawOv = typeof raw.overview === 'string' ? raw.overview : typeof raw.meetingOverview === 'string' ? raw.meetingOverview : '';
+        if (!cleanString(rawOv)) return {};
+        return {
+          overview: String(rawOv).replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 2000),
+        };
+      })(),
+      ...(Array.isArray(raw.suggestedQuestions)
+        ? {
+            suggestedQuestions: sanitizeStringArray(raw.suggestedQuestions, 6).filter((q) => q.length >= 4 && q.length <= 80),
+          }
+        : {}),
     };
     return atoms;
   }

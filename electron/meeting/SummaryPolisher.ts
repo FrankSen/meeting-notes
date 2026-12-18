@@ -143,7 +143,7 @@ ${grounded}`;
   // naming the meeting costs no request of its own. The raw title is returned as the
   // model wrote it; the caller vets it (MeetingPersistence.vetProposedTitle) and keeps
   // it even when the overview itself is rejected by the gate.
-  async polishOverview(p: PolishSummaryParams & { briefs?: string[]; topics?: string[]; totalTokensEstimate?: number; notesContext?: NotesPromptContext | null; outputLanguageRule?: string }): Promise<{ overview: string | null; title: string | null }> {
+  async polishOverview(p: PolishSummaryParams & { briefs?: string[]; topics?: string[]; totalTokensEstimate?: number; notesContext?: NotesPromptContext | null; outputLanguageRule?: string }): Promise<{ overview: string | null; title: string | null; suggestedQuestions?: string[] }> {
     const noteCorpus = this.buildGroundedNotes(p);
     const timeline = (p.briefs || []).filter(Boolean);
     const topics = (p.topics || []).filter(Boolean);
@@ -158,53 +158,46 @@ ${grounded}`;
     const reference = contextText ? `${grounded}\n\n${contextText}` : grounded;
 
     const band = getOverviewBand(p.totalTokensEstimate ?? 0);
-    // Additive to the length target only — every rule below is unconditional and identical
-    // across bands, and the STRICT RULES / NOTES block is never assembled inside a
-    // conditional branch, so there is no way for a band to silently ship a truncated prompt
-    // (see the 2026-08-25 review note on SummaryPolisher.polish(), which DID have that bug).
     const paragraphInstruction = band.paragraphs === 'one paragraph'
       ? 'Flowing prose, ONE paragraph (no headings, no bullets).'
       : `Flowing prose in ${band.paragraphs}, with a genuine paragraph break (a blank line) between each paragraph — no headings, no bullets, no bullet markup inside paragraphs.`;
 
-    const systemPrompt = `Write an overview of the ENTIRE meeting from the grounded notes below — a quick read that tells someone who missed it what happened, compressed without losing anything important. Target for THIS meeting: about ${band.targetWords} words (roughly ${band.minWords}-${band.maxWords} words). ${paragraphInstruction} Cover the meeting's purpose, the arc of what was discussed, the key decisions/outcomes, and where things landed.
+    // NOTE: Do NOT duplicate `grounded` inside systemPrompt — it is passed once via userContent.
+    const systemPrompt = `Write an overview of the ENTIRE meeting from the grounded notes in the user message — a quick read that tells someone who missed it what happened, compressed without losing anything important. Target for THIS meeting: about ${band.targetWords} words (roughly ${band.minWords}-${band.maxWords} words). ${paragraphInstruction} Cover the meeting's purpose, the arc of what was discussed, the key decisions/outcomes, and where things landed.
 
 STRICT RULES:
-- Use ONLY the facts in the NOTES below. Introduce NO new information, name, number, date, company, or owner not already present.
-- No filler ("productive discussion", "the team aligned", "great meeting"). Every sentence must carry a real fact — writing more paragraphs is not licence to pad; only expand if the notes actually contain that much grounded content.
-- ${MEETING_TITLE_RULE}. Only what the notes say, like the overview.${p.outputLanguageRule ? `\n- ${p.outputLanguageRule}` : ''}
+- Use ONLY the facts in the user message NOTES. Introduce NO new information, name, number, date, company, or owner not already present.
+- No filler ("productive discussion", "the team aligned", "great meeting"). Every sentence must carry a real fact.
+- ${MEETING_TITLE_RULE}. Only what the notes say, like the overview.
+- Also provide 3-4 short, specific follow-up questions in "suggestedQuestions" (8-22 chars each) tailored to THIS meeting's decisions, risks, or open items.${p.outputLanguageRule ? `\n- ${p.outputLanguageRule}` : ''}
 - If the notes contain no substance, return an empty "overview" string and an empty "title".${contextText ? `
-- The context below is background for naming people, organisations and the meeting correctly. Name someone only where the NOTES tie them to what happened; never say who attended from the invite. When the user's own notes are present, lead with what they marked as important.
+- The context below is background for naming people, organisations and the meeting correctly.
 
-${contextText}` : ''}
+${contextText}` : ''}`;
 
-NOTES:
-${grounded}`;
+    const jsonShapeHint = `{ "title": "the meeting's name", "overview": "one flowing paragraph summarizing the whole meeting", "suggestedQuestions": ["specific follow-up question 1?", "specific follow-up question 2?", "specific follow-up question 3?"] }`;
 
-    const jsonShapeHint = `{ "title": "the meeting's name", "overview": "one flowing paragraph summarizing the whole meeting" }`;
-
-    // The title is kept apart from the overview's verdict: a paragraph rejected as
-    // too short says nothing about its name. A name that carries a fact the notes
-    // never mention is dropped, whichever reply it came from (inventedTitleFacts).
-    // The accepted reply's title wins; otherwise the first clean one is kept.
     let title: string | null = null;
     let acceptedTitle: string | null = null;
+    let suggestedQuestions: string[] | undefined;
     const result = await generateStructured<{ overview: string }>({
       schemaName: 'MeetingOverview',
       systemPrompt,
       jsonShapeHint,
       userContent: grounded,
       llmHelper: this.llmHelper,
-      // Timeout only — deliberately NOT routed to purpose:'extraction'. This is a prose
-      // polish (a writing task), not the benchmarked structured-extraction route.
-      callOpts: { timeoutMs: NOTE_CALL_TIMEOUT_MS },
+      callOpts: { purpose: 'extraction', timeoutMs: NOTE_CALL_TIMEOUT_MS },
       validate: (raw) => {
-        const reply = raw && typeof raw === 'object' ? raw as { title?: unknown; overview?: unknown } : null;
+        const reply = raw && typeof raw === 'object' ? raw as { title?: unknown; overview?: unknown; suggestedQuestions?: unknown } : null;
         const proposed = typeof reply?.title === 'string' ? reply.title.replace(/\s+/g, ' ').trim() : '';
         const hasTitle = proposed !== '' && !isEmptySessionTitle(proposed);
-        // Collapse only HORIZONTAL whitespace and normalize runs of blank lines to a single
-        // paragraph break (\n\n) — a plain `\s+ -> ' '` collapse (used elsewhere in this file
-        // for single-line fields) would flatten every paragraph break the medium/long bands
-        // just asked the model for, making that instruction a no-op.
+        if (Array.isArray(reply?.suggestedQuestions)) {
+          const qs = reply.suggestedQuestions
+            .map((q) => String(q ?? '').replace(/\s+/g, ' ').trim())
+            .filter((q) => q.length >= 4 && q.length <= 80)
+            .slice(0, 4);
+          if (qs.length > 0) suggestedQuestions = qs;
+        }
         const text = reply
           ? String(reply.overview || '').replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
           : '';
@@ -213,8 +206,6 @@ ${grounded}`;
           if (title === null) title = clean;
           return clean;
         };
-        // An empty overview is the answer the prompt asks for when there is nothing
-        // to say; accepted as is, so no repair retry pushes the model into filler.
         if (typeof reply?.overview === 'string' && isEmptyPlaceholder(text)) {
           acceptedTitle = keepTitle([]);
           return { ok: true, data: { overview: '' }, errors: [], repaired: false };
@@ -224,27 +215,30 @@ ${grounded}`;
           return { ok: false, errors: ['missing/short overview'], repaired: false };
         }
         const words = text.split(/\s+/);
-        // Over the band: end on the last whole sentence (2026-10-31), not mid-clause.
         const clipped = words.length > band.maxWords ? capAtSentence(words.slice(0, band.maxWords).join(' ')) : text;
-        const offending = newSignificantTokens(clipped, reference);
-        if (offending.length > 0) {
-          keepTitle(offending);
-          return { ok: false, errors: [`introduced new tokens: ${offending.slice(0, 5).join(', ')}`], repaired: false };
+        // CJK prose frequently mixes short Latin abbreviations/acronyms that differ in casing;
+        // only apply the strict Latin proper-noun gate when the output is predominantly Latin.
+        const cjkCount = (clipped.match(/[\u3400-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/g) || []).length;
+        const isCjkHeavy = cjkCount >= Math.max(10, clipped.length * 0.25);
+        if (!isCjkHeavy) {
+          const offending = newSignificantTokens(clipped, reference);
+          if (offending.length > 0) {
+            keepTitle(offending);
+            return { ok: false, errors: [`introduced new tokens: ${offending.slice(0, 5).join(', ')}`], repaired: false };
+          }
         }
         acceptedTitle = keepTitle([]);
         return { ok: true, data: { overview: clipped }, errors: [], repaired: false };
       },
     });
 
-    if (result.ok && result.data && result.data.overview) return { overview: result.data.overview, title: acceptedTitle ?? title };
+    if (result.ok && result.data && result.data.overview) return { overview: result.data.overview, title: acceptedTitle ?? title, suggestedQuestions };
     if (result.ok) {
       console.log('[SummaryPolisher] Overview polish found nothing to say; keeping deterministic version');
-      return { overview: null, title: acceptedTitle };
+      return { overview: null, title: acceptedTitle, suggestedQuestions };
     }
-    // A rejected polish means the user silently receives the mechanical deterministic
-    // overview. That failure was invisible for the entire life of this feature — log it.
     console.warn(`[SummaryPolisher] Overview polish rejected, keeping deterministic version: ${result.errors.join('; ') || 'unknown'}`);
-    return { overview: null, title };
+    return { overview: null, title, suggestedQuestions };
   }
 
   // The meeting's name alone, for when the overview polish is switched off

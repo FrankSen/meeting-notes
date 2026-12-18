@@ -12,12 +12,15 @@ import {
   Radio,
   Square,
   Check,
+  ArrowUpDown,
+  Copy,
 } from 'lucide-react';
 import type { LiveInterim, RecordingState, TranscriptSegment } from '../types';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useI18n } from '../i18n';
 import { BrandIcon } from './BrandIcon';
 import { formatShortcutLabel } from '../utils/shortcuts';
+import { groupTranscriptSegments } from '../utils/transcriptGrouping';
 
 function formatClock(ms: number): string {
   const sec = Math.max(0, Math.floor(ms / 1000));
@@ -44,6 +47,15 @@ export const OverlayApp: React.FC = () => {
   const [noteInput, setNoteInput] = useState('');
   const [noteToast, setNoteToast] = useState(false);
   const [tick, setTick] = useState(0);
+  const [order, setOrder] = useState<'asc' | 'desc'>(() => {
+    try {
+      return localStorage.getItem('mn.transcript.order') === 'desc' ? 'desc' : 'asc';
+    } catch {
+      return 'asc';
+    }
+  });
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const topRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -98,9 +110,40 @@ export const OverlayApp: React.FC = () => {
 
   useEffect(() => {
     if (overlayState.expanded) {
-      endRef.current?.scrollIntoView({ behavior: 'smooth' });
+      if (order === 'desc') {
+        topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } else {
+        endRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }
     }
-  }, [segments.length, interims.me?.text, interims.other?.text, overlayState.expanded]);
+  }, [segments.length, interims.me?.text, interims.other?.text, overlayState.expanded, order]);
+
+  const displayGroups = useMemo(() => {
+    const merged = groupTranscriptSegments(segments, { mode: 'merged', maxGapMs: 25_000, maxChars: 280 });
+    return order === 'desc' ? [...merged].reverse() : merged;
+  }, [segments, order]);
+
+  const toggleOrder = () => {
+    setOrder((prev) => {
+      const next = prev === 'asc' ? 'desc' : 'asc';
+      try {
+        localStorage.setItem('mn.transcript.order', next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const handleCopyGroup = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 1400);
+    } catch {
+      // ignore
+    }
+  };
 
   const elapsedMs = useMemo(() => {
     void tick;
@@ -274,6 +317,15 @@ export const OverlayApp: React.FC = () => {
             )}
 
             <button
+              onClick={toggleOrder}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium transition-colors ${chipBg}`}
+              title={t('transcript.sortToggleHint')}
+            >
+              <ArrowUpDown className="w-3 h-3 text-[var(--accent-primary)]" />
+              {order === 'desc' ? t('transcript.newestFirst') : t('transcript.oldestFirst')}
+            </button>
+
+            <button
               onClick={() => void window.meetingApi.showMainWindow()}
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11.5px] font-medium transition-colors ${chipBg}`}
             >
@@ -288,16 +340,26 @@ export const OverlayApp: React.FC = () => {
               isDarkSurface ? 'bg-black/20 border-white/10' : 'bg-white/55 border-[#6D4AE8]/12'
             }`}
           >
-            {segments.length === 0 && !interims.me && !interims.other ? (
+            <div ref={topRef} />
+            {displayGroups.length === 0 && !interims.me && !interims.other ? (
               <div className="h-full flex items-center justify-center text-xs opacity-60 text-center px-4">
                 {t('overlay.emptyTranscript')}
               </div>
             ) : (
               <>
-                {segments.map((seg) => {
-                  const isMe = seg.speaker === 'me';
+                {order === 'desc' &&
+                  [interims.me, interims.other].filter(Boolean).map((iv) => (
+                    <div key={`iv-top-${iv!.speaker}`} className="flex items-start gap-2 text-xs opacity-75 italic">
+                      <span className="shrink-0 mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+                        {iv!.speakerLabel}
+                      </span>
+                      <span className="flex-1 break-words">{iv!.text}</span>
+                    </div>
+                  ))}
+                {displayGroups.map((grp) => {
+                  const isMe = grp.speaker === 'me';
                   return (
-                    <div key={seg.id} className="flex items-start gap-2 text-xs leading-relaxed">
+                    <div key={grp.key} className="group/ov flex items-start gap-2 text-xs leading-relaxed">
                       <span
                         className="shrink-0 mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold"
                         style={{
@@ -305,20 +367,33 @@ export const OverlayApp: React.FC = () => {
                           color: isMe ? 'var(--badge-me-text)' : 'var(--badge-other-text)',
                         }}
                       >
-                        {seg.speakerLabel}
+                        {grp.speakerLabel}
                       </span>
-                      <span className="flex-1 break-words">{seg.text}</span>
+                      <span className="flex-1 break-words">{grp.text}</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyGroup(grp.key, grp.text)}
+                        className="opacity-0 group-hover/ov:opacity-100 p-0.5 rounded hover:bg-[var(--accent-soft)] transition-opacity shrink-0"
+                        title={t('qa.copy')}
+                      >
+                        {copiedKey === grp.key ? (
+                          <Check className="w-3 h-3 text-emerald-500" />
+                        ) : (
+                          <Copy className="w-3 h-3 opacity-70" />
+                        )}
+                      </button>
                     </div>
                   );
                 })}
-                {[interims.me, interims.other].filter(Boolean).map((iv) => (
-                  <div key={`iv-${iv!.speaker}`} className="flex items-start gap-2 text-xs opacity-70 italic">
-                    <span className="shrink-0 mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--accent-soft)] text-[var(--accent-primary)]">
-                      {iv!.speakerLabel}
-                    </span>
-                    <span className="flex-1 break-words">{iv!.text}</span>
-                  </div>
-                ))}
+                {order === 'asc' &&
+                  [interims.me, interims.other].filter(Boolean).map((iv) => (
+                    <div key={`iv-${iv!.speaker}`} className="flex items-start gap-2 text-xs opacity-70 italic">
+                      <span className="shrink-0 mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--accent-soft)] text-[var(--accent-primary)]">
+                        {iv!.speakerLabel}
+                      </span>
+                      <span className="flex-1 break-words">{iv!.text}</span>
+                    </div>
+                  ))}
                 <div ref={endRef} />
               </>
             )}

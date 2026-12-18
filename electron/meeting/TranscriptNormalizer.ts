@@ -1,4 +1,5 @@
 import type { NormalizedTranscript, NormalizedTranscriptSegment } from './types';
+import { estimateTokenCount } from './TranscriptChunker';
 
 export interface RawTranscriptSegment {
   speaker?: string;
@@ -185,7 +186,7 @@ export class TranscriptNormalizer {
       segments: normalized,
       text,
       totalChars: text.length,
-      totalTokensEstimate: Math.ceil(text.length / 4),
+      totalTokensEstimate: estimateTokenCount(text),
       qualityWarnings: warnings,
       speakerQuality,
     };

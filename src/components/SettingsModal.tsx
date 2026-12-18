@@ -1433,6 +1433,16 @@ export const SettingsModal: React.FC<Props> = ({ open, onClose }) => {
                       onChange={(v) => void updateSettings({ echoGuardEnabled: v })}
                     />
                   </div>
+                  <div className="flex items-center justify-between gap-4 pt-3 border-t border-[var(--border-subtle)]">
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-medium text-[var(--text-primary)]">{t('audio.saveLocalAudio')}</div>
+                      <div className="text-[11px] text-[var(--text-tertiary)]">{t('audio.saveLocalAudioDesc')}</div>
+                    </div>
+                    <SettingsToggle
+                      checked={settings.saveMeetingAudio ?? true}
+                      onChange={(v) => void updateSettings({ saveMeetingAudio: v })}
+                    />
+                  </div>
 
                   {devices && devices.inputs.length > 0 && (
                     <div className="pt-3 border-t border-[var(--border-subtle)] space-y-1.5">

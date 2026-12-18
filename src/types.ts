@@ -38,6 +38,7 @@ export interface MeetingRecord {
   status: 'recording' | 'completed';
   userNotes: string;
   templateId: string;
+  audioPath?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -94,6 +95,31 @@ export interface SummaryProgress {
   status: string;
   detail: string;
   progress: number;
+}
+
+export type QaActionType = 'chat' | 'mindmap' | 'insights' | 'followup';
+
+export interface MeetingChatMessage {
+  id: string;
+  meetingId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  actionType: QaActionType;
+  model: string;
+  provider: string;
+  createdAt: number;
+}
+
+export interface QaStreamEvent {
+  requestId: string;
+  meetingId: string;
+  actionType: QaActionType;
+  status: 'streaming' | 'completed' | 'error' | 'aborted';
+  delta?: string;
+  fullContent?: string;
+  message?: MeetingChatMessage;
+  relatedMeetings?: Array<{ id: string; title: string; startedAt: number }>;
+  error?: string;
 }
 
 export type SttProviderType =
@@ -153,6 +179,7 @@ export interface AppSettings {
   captureSystemAudio: boolean;
   captureMicrophone: boolean;
   echoGuardEnabled: boolean;
+  saveMeetingAudio: boolean;
   sttProvider: SttProviderType;
   sttLanguage: string;
   sttCustomUrls: Partial<Record<SttProviderType, string>>;
@@ -249,6 +276,20 @@ export interface MeetingApi {
   updateMeeting(id: string, patch: { title?: string; userNotes?: string; templateId?: string }): Promise<MeetingRecord | null>;
   appendMeetingNote(meetingId: string, note: string): Promise<MeetingRecord | null>;
   deleteMeeting(id: string): Promise<boolean>;
+  renameSpeakerLabel(params: {
+    meetingId: string;
+    oldLabel: string;
+    newLabel: string;
+  }): Promise<{ ok: boolean; updatedCount: number }>;
+  updateTranscriptSegment(params: {
+    meetingId: string;
+    segmentIds: number[];
+    text: string;
+  }): Promise<{ ok: boolean; segment: TranscriptSegment | null }>;
+  deleteTranscriptSegments(params: {
+    meetingId: string;
+    segmentIds: number[];
+  }): Promise<{ ok: boolean; deletedCount: number }>;
   onMeetingsUpdated(cb: (meetingId: string | null) => void): () => void;
 
   // Summaries
@@ -259,7 +300,49 @@ export interface MeetingApi {
     meeting?: MeetingRecord;
     error?: string;
   }>;
+  toggleActionItem(params: {
+    meetingId: string;
+    summaryId: string;
+    index: number;
+    status: 'open' | 'done';
+  }): Promise<MeetingSummaryRecord | null>;
+  updateSummary(params: {
+    meetingId: string;
+    summaryId: string;
+    summaryJson: string;
+  }): Promise<MeetingSummaryRecord | null>;
   onSummaryProgress(cb: (ev: SummaryProgress) => void): () => void;
+
+  // Meeting Q&A Copilot & Translation
+  listQaMessages(meetingId: string): Promise<MeetingChatMessage[]>;
+  askMeetingQa(params: {
+    meetingId: string;
+    question: string;
+    actionType?: QaActionType;
+    includeHistory?: boolean;
+  }): Promise<{
+    ok: boolean;
+    requestId?: string;
+    userMessage?: MeetingChatMessage;
+    assistantMessage?: MeetingChatMessage;
+    relatedMeetings?: Array<{ id: string; title: string; startedAt: number }>;
+    aborted?: boolean;
+    error?: string;
+  }>;
+  abortMeetingQa(meetingId: string): Promise<boolean>;
+  clearQaMessages(meetingId: string): Promise<boolean>;
+  onQaStream(cb: (ev: QaStreamEvent) => void): () => void;
+  translateMeeting(params: {
+    meetingId: string;
+    targetLang: 'en' | 'zh-CN';
+  }): Promise<{
+    ok: boolean;
+    targetLang: 'en' | 'zh-CN';
+    translatedMarkdown?: string;
+    model?: string;
+    provider?: string;
+    error?: string;
+  }>;
 
   // Export
   exportMeeting(params: {

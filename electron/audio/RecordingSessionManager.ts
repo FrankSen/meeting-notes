@@ -1,5 +1,8 @@
 import { EventEmitter } from 'node:events';
+import path from 'node:path';
+import { app } from 'electron';
 import { NativeAudioCaptureStream } from './AudioDeviceService';
+import { MeetingAudioRecorder } from './MeetingAudioRecorder';
 import { AppleSpeechSTT } from './AppleSpeechSTT';
 import {
   DeepgramStreamingSTT,
@@ -46,6 +49,8 @@ export class RecordingSessionManager extends EventEmitter {
   private sysCapture: NativeAudioCaptureStream | null = null;
   private micStt: SttProvider | null = null;
   private sysStt: SttProvider | null = null;
+  private audioRecorder: MeetingAudioRecorder | null = null;
+  private audioFileName = '';
   private echoGuard = new MicEchoGuard();
   private lastLevelEmit = 0;
   private micLevel = 0;
@@ -96,6 +101,21 @@ export class RecordingSessionManager extends EventEmitter {
     this.status = 'recording';
     this.warning = undefined;
     this.echoGuard.reset();
+    this.audioRecorder = null;
+    this.audioFileName = '';
+
+    if (settings.saveMeetingAudio) {
+      try {
+        const fileName = `${meeting.id}.wav`;
+        const audioPath = path.join(app.getPath('userData'), 'recordings', fileName);
+        const recorder = new MeetingAudioRecorder();
+        recorder.start(audioPath);
+        this.audioRecorder = recorder;
+        this.audioFileName = fileName;
+      } catch (err) {
+        console.warn('[RecordingSessionManager] Could not start local WAV recorder:', (err as Error)?.message);
+      }
+    }
 
     if (settings.captureMicrophone) {
       this.startChannel('mic', settings);
@@ -112,6 +132,7 @@ export class RecordingSessionManager extends EventEmitter {
     if (this.status !== 'recording') return this.getState();
     this.status = 'paused';
     this.pausedSince = Date.now();
+    this.audioRecorder?.setPaused(true);
     this.emitState();
     return this.getState();
   }
@@ -123,6 +144,7 @@ export class RecordingSessionManager extends EventEmitter {
       this.pausedSince = null;
     }
     this.status = 'recording';
+    this.audioRecorder?.setPaused(false);
     this.emitState();
     return this.getState();
   }
@@ -145,6 +167,16 @@ export class RecordingSessionManager extends EventEmitter {
     this.sysStt = null;
     await Promise.allSettled(stts.map((s) => s.stop()));
 
+    let savedAudioFileName = '';
+    if (this.audioRecorder) {
+      const recRes = this.audioRecorder.stop();
+      if (recRes.saved && this.audioFileName) {
+        savedAudioFileName = this.audioFileName;
+      }
+      this.audioRecorder = null;
+      this.audioFileName = '';
+    }
+
     this.status = 'idle';
     this.meetingId = null;
     this.startedAt = null;
@@ -154,7 +186,11 @@ export class RecordingSessionManager extends EventEmitter {
     this.sysLevel = 0;
     this.echoGuard.reset();
 
-    const finished = activeId ? MeetingDatabase.getInstance().finishMeeting(activeId, durationMs) : null;
+    const db = MeetingDatabase.getInstance();
+    if (activeId && savedAudioFileName) {
+      db.setMeetingAudioPath(activeId, savedAudioFileName);
+    }
+    const finished = activeId ? db.finishMeeting(activeId, durationMs) : null;
     this.emitState();
     return finished;
   }
@@ -340,6 +376,7 @@ export class RecordingSessionManager extends EventEmitter {
 
       if (this.status === 'recording') {
         stt.write(pcm);
+        this.audioRecorder?.push(channel, pcm);
       }
     });
 

@@ -79,6 +79,10 @@ export interface ChunkMeetingAtoms {
   importantQuotes: EvidenceRef[];
   modeSpecificFindings: Record<string, ModeSectionFinding[]>;
   sourceQualityWarnings?: string[];
+  /** Optional whole-meeting fields piggybacked during single-pass extraction. */
+  title?: string;
+  overview?: string;
+  suggestedQuestions?: string[];
 }
 
 export interface MeetingModeSectionInput {
